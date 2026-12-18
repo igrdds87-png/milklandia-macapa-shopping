@@ -37,14 +37,14 @@ nav .pill b{color:var(--orange2)}
 #hero{position:relative;height:520vh}
 .stick{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;
   background:radial-gradient(90% 70% at 50% 42%,#4a2a1b 0%,#2a160e 45%,#140b08 100%)}
-#sparks{position:absolute;inset:0;width:100%;height:100%}
+#sparks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .scene{position:absolute;left:50%;top:41%;width:0;height:0;perspective:1100px;perspective-origin:50% 40%}
 #bar{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform}
-.tile{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;will-change:transform}
+.tile{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;will-change:transform;contain:layout style}
 .face{backface-visibility:hidden;position:absolute;left:calc(var(--s)/-2);top:calc(var(--s)/-2);width:var(--s);height:var(--s)}
 .face.fr{transform-style:preserve-3d;transform:translateZ(calc(var(--d)/2));border-radius:17%;
   background:
-   radial-gradient(110% 85% at var(--hx,32%) var(--hy,24%),rgba(255,226,196,.62) 0,rgba(255,226,196,0) 40%),
+   radial-gradient(110% 85% at 32% 24%,rgba(255,226,196,.62) 0,rgba(255,226,196,0) 40%),
    linear-gradient(145deg,#85492e 0%,#5d3321 46%,#3a1e13 100%);
   box-shadow:inset 0 0 0 2px rgba(255,220,190,.12),inset 5px 6px 12px rgba(255,210,170,.24),inset -6px -8px 14px rgba(0,0,0,.52)}
 .face.fr .panel{position:absolute;inset:15%;border-radius:15%;transform:translateZ(5px);
@@ -61,7 +61,7 @@ nav .pill b{color:var(--orange2)}
   background:radial-gradient(circle at 35% 30%,#8a4e32,#4a2616 60%,#2f170d)}
 #badge{max-width:none;position:absolute;left:0;top:0;width:calc(var(--s)*1.5);margin:calc(var(--s)*-.75) 0 0 calc(var(--s)*-.75);
   transform:translateZ(calc(var(--s)*.17 + 11px));filter:drop-shadow(0 3px 6px rgba(0,0,0,.45)) brightness(.9)}
-#puddle{position:absolute;left:50%;top:70%;border-radius:50%;opacity:0;transform:translate(-50%,-50%);
+#puddle{will-change:transform,opacity;position:absolute;left:50%;top:70%;border-radius:50%;opacity:0;transform:translate(-50%,-50%);
   background:radial-gradient(ellipse at 40% 35%,#8a4e32 0,#5a3020 30%,#2d170e 70%,rgba(30,16,12,0) 100%);
   box-shadow:0 30px 60px rgba(0,0,0,.45)}
 .copy{position:absolute;left:0;right:0;bottom:calc(7% + env(safe-area-inset-bottom));padding:0 22px;text-align:center;
@@ -252,8 +252,10 @@ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
   tiles.push({el,c,r,dp:drip?el.querySelector('.drip'):null,vx:(R()-.5)*2,vy:(R()-.5)*2,vz:.5+R()*1.5,rx:(R()-.5)*2,ry:(R()-.5)*2,rz:(R()-.5)*2,dl:.8+R()*1.7});
 }
 let S=60;
+let puddleW=400;
 function sizeHero(){
   S=Math.round(clamp(Math.min(vw*.15,vh*.075),34,74));
+  puddleW=Math.max(200,Math.round(Math.min(S*13,vw*1.08)));puddle.style.width=puddleW+'px';puddle.style.height=puddleW*.2+'px';
   bar.style.setProperty('--s',S+'px');
 }
 let mx=0,my=0,tmx=0,tmy=0;
@@ -270,9 +272,7 @@ function updateHero(p){
   const faceRy=Math.round((spinRy+12)/360)*360-12;
   const ry=lerp(spinRy,faceRy,sm(.6,.92,p));
   const a=((ry%360)+540)%360-180;
-  setVar('--hx',Math.round((50-clamp(a,-90,90)*.5)/4)*4+'%');
-  setVar('--hy',Math.round((26+rx*.25)/4)*4+'%');
-  setVar('--pm',(Math.round((1-m*.95)*40)/40).toFixed(3));
+  setVar('--pm',(Math.round((1-m*.95)*20)/20).toFixed(2));
   bar.style.transform='rotateX('+rx+'deg) rotateY('+ry+'deg) scale('+(1+.2*e-.02*m)+')';
   const g=.11*S, d0=.34*S;
   const d=lerp(d0,.08*S,m);
@@ -290,8 +290,8 @@ function updateHero(p){
   }
   badge.style.opacity=clamp(1-e*2.2-m*1.6);
   const pw=Math.min(S*(3+m*10),vw*1.08);
-  puddle.style.width=pw+'px';puddle.style.height=pw*.2+'px';
   puddle.style.opacity=clamp(m*1.5);
+  puddle.style.transform='translate3d(-50%,-50%,0) scale('+(pw/puddleW)+')';
   puddle.style.top=(vh*.41+ROWS*(S+g)/2*.92+m*S*1.35)+'px';
   const ks=p<.24?1:p<.6?2:p>=.64?3:0;
   if(ks!==lastKs){lastKs=ks;copyEls.forEach(c=>c.classList.toggle('on',+c.dataset.k===ks||(ks===0&&c.dataset.k==='2')));}
@@ -456,7 +456,7 @@ function gooBand(q,t){
   const W=goo.width,H=goo.height;
   const yB=clamp(q*2)*H*1.02, yT=clamp((q-.5)*2)*H;
   if(yB<=0||yT>=H)return;
-  const step=3*dpr, amp=5*dpr, grow=clamp(q*3.2);
+  const step=6*dpr, amp=5*dpr, grow=clamp(q*3.2);
   const wavy=yT>1;
   const xs=[],ys=[];
   for(let x=0;x<=W+step;x+=step){
@@ -513,14 +513,14 @@ function measure(){const y=scrollY;for(const e of [heroEl,vitEl,whereEl,...marks
 function rel(e,y){const m=tops.get(e);return {top:m.top-y,height:m.height,bottom:m.top+m.height-y}}
 let hp=0,rp=0;
 function smooth(c,tg,dt){const d=tg-c;return Math.abs(d)<.0004?tg:c+d*(1-Math.exp(-dt/130))}
-let last=0;
+let last=0,fc=0;
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;
   if(introStart===null)introStart=t;
   if(!reduce&&introT<1)introT=clamp((t-introStart-250)/1900);
   mx+=(tmx-mx)*.06;my+=(tmy-my)*.06;
   const sy=scrollY,hr=rel(heroEl,sy),vr=rel(vitEl,sy),wr=rel(whereEl,sy);
-  if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));hp=smooth(hp,tp,dt);updateHero(hp);drawSparks(t,hp)}
+  if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));hp=smooth(hp,tp,dt);updateHero(hp);if((fc++&1)===0)drawSparks(t,hp)}
   if(vr.bottom>-50&&vr.top<vh){
     if(!down){drag+=dragV;dragV*=.93;if(Math.abs(dragV)<.2){const st=360/N,tg=Math.round(drag/st)*st;drag+=(tg-drag)*.1}}
     rp=smooth(rp,clamp(-vr.top/(vr.height-vh)),dt);updateRing(rp);
