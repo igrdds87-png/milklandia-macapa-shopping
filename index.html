@@ -30,7 +30,16 @@ nav .pill{pointer-events:auto;font-size:10.5px;font-weight:600;letter-spacing:.1
 nav .pill b{color:var(--orange2)}
 
 /* ---------- goo transition ---------- */
-#goo{position:fixed;inset:0;width:100%;height:100%;z-index:55;pointer-events:none}
+#goo{position:fixed;inset:0;z-index:55;pointer-events:none;overflow:hidden;contain:strict}
+.gT{position:absolute;left:0;top:0;width:100%;will-change:transform;overflow:hidden;visibility:hidden;
+ -webkit-mask-image:linear-gradient(#000,#000),var(--wave);mask-image:linear-gradient(#000,#000),var(--wave);
+ -webkit-mask-size:100% calc(100% - 19px),520px 20px;mask-size:100% calc(100% - 19px),520px 20px;
+ -webkit-mask-position:0 19px,0 0;mask-position:0 19px,0 0;-webkit-mask-repeat:no-repeat,repeat-x;mask-repeat:no-repeat,repeat-x}
+.gA{position:absolute;left:0;top:0;width:100%;will-change:transform}
+.gB{position:absolute;inset:0;background:
+ linear-gradient(90deg,rgba(255,206,160,0) 0,rgba(255,206,160,.10) 22%,rgba(255,206,160,.03) 30%,rgba(255,206,160,0) 52%,rgba(255,206,160,.08) 78%,rgba(255,206,160,0) 100%),
+ linear-gradient(#2b160d,#3a1d11 50%,#2b160d)}
+.gS{position:absolute;left:0;top:100%;margin-top:-1px;display:block}
 .mark{height:0}
 
 /* ---------- hero ---------- */
@@ -149,7 +158,7 @@ footer p+p{margin-top:8px}
   <span class="pill">Macapá Shopping · <b>em breve</b></span>
 </nav>
 
-<canvas id="goo"></canvas>
+<div id="goo" aria-hidden="true"></div>
 
 <!-- HERO -->
 <section id="hero">
@@ -256,7 +265,7 @@ let puddleW=400;
 function sizeHero(){
   S=Math.round(clamp(Math.min(vw*.15,vh*.075),34,74));
   puddleW=Math.max(200,Math.round(Math.min(S*13,vw*1.08)));puddle.style.width=puddleW+'px';puddle.style.height=puddleW*.2+'px';
-  bar.style.setProperty('--s',S+'px');
+  bar.style.setProperty('--s',S+'px');bar.style.setProperty('--d',(S*.2)+'px');
 }
 let mx=0,my=0,tmx=0,tmy=0;
 addEventListener('pointermove',e=>{tmx=(e.clientX/vw-.5)*2;tmy=(e.clientY/vh-.5)*2},{passive:true});
@@ -272,21 +281,19 @@ function updateHero(p){
   const faceRy=Math.round((spinRy+12)/360)*360-12;
   const ry=lerp(spinRy,faceRy,sm(.6,.92,p));
   const a=((ry%360)+540)%360-180;
-  setVar('--pm',(Math.round((1-m*.95)*20)/20).toFixed(2));
   bar.style.transform='rotateX('+rx+'deg) rotateY('+ry+'deg) scale('+(1+.2*e-.02*m)+')';
   const g=.11*S, d0=.34*S;
-  const d=lerp(d0,.08*S,m);
-  setVar('--d',(Math.round(d*2)/2)+'px');
   for(const t of tiles){
     const rr=t.r/(ROWS-1), lo=rr*rr;
     const x=(t.c-(COLS-1)/2)*(S+g), y=(t.r-(ROWS-1)/2)*(S+g);
     const k=e*S;
-    const tx=x*(1+m*.04)+t.vx*k*3.6;
-    const ty=y+t.vy*k*4.2+m*S*(1.15+.35*lo);
+    const mt=sm(.64+.07*(1-rr),.94,p);
+    const tx=x*(1+mt*.04)+t.vx*k*3.6;
+    const ty=y+t.vy*k*4.2+mt*S*(1.15+.35*lo);
     const tz=t.vz*k*3.3-m*S*.1;
-    const sx=1+m*(.16+.22*rr), sy=1+m*(.12+.16*lo);
+    const sx=1+mt*(.16+.22*rr), sy=1+mt*(.12+.16*lo);
     t.el.style.transform='translate3d('+tx+'px,'+ty+'px,'+tz+'px) rotateX('+(t.rx*e*150)+'deg) rotateY('+(t.ry*e*150)+'deg) rotateZ('+(t.rz*e*110)+'deg) scale3d('+sx+','+sy+',1)';
-    if(t.dp)t.dp.style.height=(m>.05?(m-.05)*t.dl*S*(.35+.6*rr):0)+'px';
+    if(t.dp)t.dp.style.height=(mt>.05?Math.round((mt-.05)*t.dl*S*(.35+.6*rr)/2)*2:0)+'px';
   }
   badge.style.opacity=clamp(1-e*2.2-m*1.6);
   const pw=Math.min(S*(3+m*10),vw*1.08);
@@ -447,63 +454,58 @@ function updateKiosk(dt){
 }
 
 /* ================= GOO (transição de chocolate) ================= */
-const goo=$('#goo'),gx=goo.getContext('2d');
+const goo=$('#goo');
 const marks=$$('[data-goo]');
-const drips=[];(function(){const r=rng(3);for(let i=0;i<30;i++)drips.push({x:r(),l:.05+r()*.2,w:10+r()*20,p:r()})})();
 let introT=reduce?1:0, introStart=null;
-function gooBand(q,t){
-  // faixa de chocolate que desce: borda de cima ondulada, borda de baixo com pingos arredondados
-  const W=goo.width,H=goo.height;
-  const yB=clamp(q*2)*H*1.02, yT=clamp((q-.5)*2)*H;
-  if(yB<=0||yT>=H)return;
-  const step=6*dpr, amp=5*dpr, grow=clamp(q*3.2);
-  const wavy=yT>1;
-  const xs=[],ys=[];
-  for(let x=0;x<=W+step;x+=step){
-    let y=H+30;
-    if(yB<H){
-      let add=0;
-      for(const d of drips){const dx=(x-d.x*W)/(d.w*dpr);
-        if(dx>-1&&dx<1){const v=d.l*H*grow*Math.pow(1-dx*dx,.55)*(.6+.4*Math.sin(t*.0016+d.p*9));if(v>add)add=v}}
-      y=yB+add+Math.sin(x/(60*dpr)+t*.003)*amp*.6;
-    }
-    xs.push(x);ys.push(y);
+let DH=180,bands=[],lastGW=0;
+function makeDrips(){
+  const W=vw,r=rng(7);let h='<svg class="gS" width="'+W+'" height="'+(DH+24)+'" viewBox="0 0 '+W+' '+(DH+24)+'"><g fill="#2f180e">';
+  h+='<path d="M0 0H'+W+'V9';
+  for(let x=W;x>=0;x-=26)h+=' Q'+(x-13)+' '+(9+r()*8)+' '+(x-26)+' 9';
+  h+='Z"/>';
+  let hl='';
+  for(let x=10+r()*14;x<W;x+=22+r()*34){
+    const w=9+r()*15,l=DH*(.18+Math.pow(r(),1.6)*.82),cx=x,rb=w*.62;
+    h+='<rect x="'+(cx-w/2)+'" y="2" width="'+w+'" height="'+(l-rb)+'"/><circle cx="'+cx+'" cy="'+(l-rb)+'" r="'+rb+'"/>';
+    h+='<path d="M'+(cx-w/2-7)+' 6Q'+(cx-w/2)+' 8 '+(cx-w/2)+' 20V6Z"/><path d="M'+(cx+w/2+7)+' 6Q'+(cx+w/2)+' 8 '+(cx+w/2)+' 20V6Z"/>';
+    hl+='<rect x="'+(cx-w*.28)+'" y="8" width="'+(w*.16)+'" height="'+Math.max(4,l-rb*2-6)+'" rx="'+(w*.08)+'"/><circle cx="'+(cx-rb*.3)+'" cy="'+(l-rb*1.2)+'" r="'+(rb*.22)+'"/>';
   }
-  gx.beginPath();
-  for(let i=0;i<xs.length;i++){
-    const x=xs[i],y=wavy?yT+Math.sin(x/(70*dpr)+t*.003)*amp+Math.sin(x/(23*dpr)-t*.002)*amp*.4:-2;
-    i===0?gx.moveTo(x,y):gx.lineTo(x,y);
-  }
-  for(let i=xs.length-1;i>=0;i--)gx.lineTo(xs[i],Math.min(ys[i],H+30));
-  gx.closePath();
-  const g=gx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#2a150d');g.addColorStop(.5,'#3a1d11');g.addColorStop(1,'#2a150d');
-  gx.fillStyle=g;gx.fill();
-  gx.save();gx.clip();
-  const gl=gx.createLinearGradient(0,0,W,0);
-  gl.addColorStop(0,'rgba(255,200,160,0)');gl.addColorStop(.25,'rgba(255,200,160,.10)');gl.addColorStop(.32,'rgba(255,220,190,.05)');gl.addColorStop(.6,'rgba(255,200,160,0)');gl.addColorStop(.82,'rgba(255,200,160,.09)');gl.addColorStop(1,'rgba(255,200,160,0)');
-  gx.fillStyle=gl;gx.fillRect(0,0,W,H);
-  gx.restore();
-  if(yB<H){
-    gx.lineWidth=2.4*dpr;gx.lineJoin='round';gx.strokeStyle='rgba(255,214,176,.2)';gx.beginPath();
-    for(let i=0;i<xs.length;i++){i===0?gx.moveTo(xs[i],ys[i]-2*dpr):gx.lineTo(xs[i],ys[i]-2*dpr)}
-    gx.stroke();
-  }
+  return h+'</g><g fill="rgba(255,214,176,.17)">'+hl+'</g></svg>';
 }
-let gooActive=true;
+function rebuildGoo(){
+  DH=Math.round(vh*.2);
+  const wave="url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='20'%3E%3Cpath d='M0 20V9Q65 0 130 9T260 9T390 9T520 9V20Z'/%3E%3C/svg%3E\")";
+  goo.style.setProperty('--wave',wave);
+  goo.innerHTML='';bands=[];lastGW=vw;
+}
+function getBand(i){
+  if(!bands[i]){
+    const T=document.createElement('div');T.className='gT';
+    T.innerHTML='<div class="gA"><div class="gB"></div>'+makeDrips()+'</div>';
+    goo.appendChild(T);bands[i]={T,A:T.firstChild};
+    T.style.height=(vh+20)+'px';bands[i].A.style.height=vh+'px';
+  }
+  return bands[i];
+}
 function drawGoo(t){
-  let any=false;const H=vh;
+  if(reduce){goo.style.display='none';return}
+  const H=vh;let n=0;
   const qs=[];
-  if(introT<1){qs.push(.5+.5*introT);}
+  if(introT<1)qs.push(.5+.5*introT);
   for(const m of marks){
     const r=tops.get(m).top-scrollY;
     const q=clamp((H*.96-r)/(H*.88));
     if(q>0&&q<1)qs.push(q);
   }
-  if(!qs.length){if(gooActive){gx.clearRect(0,0,goo.width,goo.height);gooActive=false}return}
-  gooActive=true;gx.clearRect(0,0,goo.width,goo.height);
-  if(reduce)return;
-  for(const q of qs)gooBand(q,t);
+  for(const q of qs){
+    const b=getBand(n++);
+    const yB=-DH-24+clamp(q*2)*(H+DH+24), yT=clamp((q-.5)*2)*(H+20);
+    const ty=yT-20;
+    b.T.style.visibility='visible';
+    b.T.style.transform='translate3d(0,'+ty.toFixed(1)+'px,0)';
+    b.A.style.transform='translate3d(0,'+(yB-H-ty).toFixed(1)+'px,0)';
+  }
+  for(let i=n;i<bands.length;i++)bands[i].T.style.visibility='hidden';
 }
 
 /* ================= loop ================= */
@@ -531,14 +533,14 @@ function frame(t){
 }
 function resize(){
   vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,1.25);
-  goo.width=vw*dpr;goo.height=vh*dpr;
+  if(lastGW!==vw||!bands.length||Math.abs(DH-Math.round(vh*.2))>20)rebuildGoo();
   sizeHero();initSparks();sizeRing();sizeKiosk();lastHeroKey='';lastRingKey='';
+  for(const b of bands){b.T.style.height=(vh+20)+'px';b.A.style.height=vh+'px'}
   measure();
 }
 addEventListener('load',()=>{measure();lastHeroKey=''});
 addEventListener('resize',resize);
 resize();
-if(!reduce)drawGoo(0);
 requestAnimationFrame(frame);
 window.__mk={set:(h)=>{introT=1}};
 })();
