@@ -228,6 +228,109 @@ footer p+p{margin-top:8px}
   <p>Conceito: Igor Dias Digital</p>
 </footer>
 
+<script>window.__MFS=`
+varying vec2 vUv;
+uniform float uProgress,uTime,uN;
+uniform vec2 uRes;
+uniform float uCx[9],uW[9],uA[9],uS[9];
+uniform float uTx[6],uTw[6],uTa[6];
+float asp;
+vec2 edgeB(float px){
+  float x=px/asp;
+  float c=smoothstep(.30,.72,uProgress);
+  float e=-.12+1.28*c,de=0.;
+  float wv=smoothstep(.05,.3,c)*(1.-.5*c);
+  e+=wv*(.010*sin(x*7.+uTime*.35)+.005*sin(x*13.-uTime*.5));
+  de+=wv*(.070*cos(x*7.+uTime*.35)+.065*cos(x*13.-uTime*.5));
+  for(int i=0;i<9;i++){
+    if(float(i)>=uN)break;
+    float u=(x-uCx[i])/uW[i];
+    float g=smoothstep(uS[i],uS[i]+.5,c);
+    float ex=uA[i]*g*exp(-u*u);
+    e+=ex;de+=ex*(-2.*u/uW[i]);
+  }
+  return vec2(e,de/asp);
+}
+vec2 edgeT(float px){
+  float x=px/asp;
+  float o=smoothstep(.82,1.,uProgress);
+  float s=sin(3.14159265*o);
+  float e=-.2+1.5*o,de=0.;
+  e+=.012*s*sin(x*7.+uTime*.4);
+  de+=.084*s*cos(x*7.+uTime*.4);
+  for(int k=0;k<6;k++){
+    float u=(x-uTx[k])/uTw[k];
+    float ex=uTa[k]*s*exp(-u*u);
+    e-=ex;de-=ex*(-2.*u/uTw[k]);
+  }
+  return vec2(e,de/asp);
+}
+float field(vec2 p){
+  float d=100.;
+  if(uProgress<.73){
+    vec2 b=edgeB(p.x);
+    d=(b.x-p.y)*inversesqrt(1.+b.y*b.y);
+  }
+  if(uProgress>.82){
+    vec2 t=edgeT(p.x);
+    d=min(d,(p.y-t.x)*inversesqrt(1.+t.y*t.y));
+  }
+  return d;
+}
+float ripple(vec2 p){
+  return .5*sin(p.x*9.+p.y*4.-uTime*.4)+.3*sin(p.x*17.-p.y*7.+uTime*.3);
+}
+float prof(float f,float t){
+  float k=1.-clamp(f/t,0.,1.);
+  return sqrt(max(0.,1.-k*k));
+}
+void main(){
+  if(uProgress<.29){gl_FragColor=vec4(0.);return;}
+  asp=uRes.x/uRes.y;
+  vec2 uv=vec2(gl_FragCoord.x/uRes.x,1.-gl_FragCoord.y/uRes.y);
+  vec2 p=vec2(uv.x*asp,uv.y);
+  float e=1.5/uRes.y;
+  float t=.03;
+  float F=field(p);
+  float inside=smoothstep(-e,e,F);
+  float shadow=0.;
+  if(F<.02&&uProgress<.73){
+    float Fs=field(p-vec2(0.,.024));
+    shadow=.55*smoothstep(-.07,.012,Fs)*(1.-inside);
+  }
+  if(inside<.003){gl_FragColor=vec4(0.,0.,0.,shadow);return;}
+  vec3 n;
+  if(F>t*1.3){
+    float a1=p.x*9.+p.y*4.-uTime*.4,a2=p.x*17.-p.y*7.+uTime*.3;
+    float gx=.5*9.*cos(a1)+.3*17.*cos(a2),gy=.5*4.*cos(a1)-.3*7.*cos(a2);
+    n=normalize(vec3(-gx*t*1.3,-gy*t*1.3,1.));
+  }else{
+    float h0=prof(F,t)+ripple(p);
+    float hx=prof(field(p+vec2(e,0.)),t)+ripple(p+vec2(e,0.));
+    float hy=prof(field(p+vec2(0.,e)),t)+ripple(p+vec2(0.,e));
+    n=normalize(vec3(-(hx-h0)/e*t*1.3,-(hy-h0)/e*t*1.3,1.));
+  }
+  vec3 V=vec3(0.,0.,1.);
+  vec3 L1=normalize(vec3(-.45,-.55,.7));
+  vec3 L2=normalize(vec3(-.35,.55,.75));
+  vec3 L3=normalize(vec3(.6,.4,.5));
+  float dif=.55*max(dot(n,L1),0.)+.45*max(dot(n,L2),0.);
+  float s1=pow(max(dot(n,normalize(L1+V)),0.),60.);
+  float s2=pow(max(dot(n,normalize(L2+V)),0.),70.);
+  float s3=pow(max(dot(n,normalize(L3+V)),0.),40.);
+  vec3 deep=vec3(.106,.039,.012);
+  vec3 body=vec3(.239,.110,.043);
+  vec3 crest=vec3(.353,.165,.071);
+  float rim=1.-n.z;
+  vec3 col=mix(deep,body,(1.-smoothstep(t*.6,t*5.,F))+.35);
+  col=mix(col,crest,smoothstep(.08,.55,rim));
+  col*=.62+.7*dif;
+  float edgeMask=.35+.65*(1.-smoothstep(0.,t*2.2,F));
+  col+=vec3(1.,.91,.78)*(s1+s2)*.55*edgeMask;
+  col+=vec3(1.,.616,.26)*s3*.4*edgeMask;
+  col=min(col,vec3(.98,.80,.60));
+  gl_FragColor=vec4(col,inside);
+}`;</script>
 <script>
 (()=>{
 "use strict";
@@ -416,6 +519,45 @@ function drawGoo(t){
   window.__gooQ=reduce?-1:q;
 }
 
+
+(function(){
+  const cv=document.getElementById('goo');if(!cv||reduce)return;
+  const gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:'high-performance'});
+  if(!gl)return;
+  const lowEnd=matchMedia('(max-width:700px)').matches,narrow=innerWidth/innerHeight<.8,N=narrow?7:9;
+  let sd=41;const rnd=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  const cx=[],ww=[],aa=[],ss=[];
+  for(let i=0;i<9;i++){const u=(Math.min(i,N-1)+.5)/N,c=Math.min(.97,Math.max(.03,u+(rnd()-.5)*(.6/N))),cw=1-Math.abs(c-.5)*2;
+    cx.push(c);ww.push((.055+.045*rnd())*(.85+.4*cw));aa.push((.06+.12*rnd())*(.6+.6*cw));ss.push((1-cw)*.2+rnd()*.12)}
+  const tx=[],tw=[],ta=[];for(let k=0;k<6;k++){tx.push(Math.min(.97,Math.max(.03,(k+.5)/6+(rnd()-.5)*.08)));tw.push(.09+.06*rnd());ta.push(.05+.06*rnd())}
+  const FS='precision highp float;'+window.__MFS.replace('void main(){','void main0(){')+'\nvoid main(){main0();gl_FragColor.rgb*=gl_FragColor.a;}';
+  const mk=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(o));return null}return o};
+  const vs=mk(gl.VERTEX_SHADER,'attribute vec2 position;varying vec2 vUv;void main(){vUv=position*.5+.5;gl_Position=vec4(position,0.,1.);}'),fs=mk(gl.FRAGMENT_SHADER,FS);
+  if(!vs||!fs)return;
+  const pr=gl.createProgram();gl.attachShader(pr,vs);gl.attachShader(pr,fs);gl.linkProgram(pr);
+  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return;
+  gl.useProgram(pr);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(pr,'position');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  const U=n=>gl.getUniformLocation(pr,n),uP=U('uProgress'),uT=U('uTime'),uR=U('uRes');
+  gl.uniform1f(U('uN'),N);
+  [['uCx',cx],['uW',ww],['uA',aa],['uS',ss],['uTx',tx],['uTw',tw],['uTa',ta]].forEach(([n,v])=>gl.uniform1fv(U(n),new Float32Array(v)));
+  gl.disable(gl.BLEND);gl.clearColor(0,0,0,0);
+  function size(){const d=Math.min(devicePixelRatio||1,lowEnd?1:1.5),w=Math.round(innerWidth*d),h=Math.round(innerHeight*d);
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);gl.uniform2f(uR,w,h)}
+  size();addEventListener('resize',size);
+  let gp=0,clear=true,last=performance.now();cv.style.visibility='hidden';
+  window.__gooTick=function(now){
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    const q=window.__gooQ,tgt=q<0?0:q<.38?.3+.42*(q/.38):q<.5?.72+.1*((q-.38)/.12):.82+.18*((q-.5)/.5);
+    gp+=(tgt-gp)*(1-Math.pow(.8,dt*60));
+    if(gp<.29){if(!clear){gl.clear(gl.COLOR_BUFFER_BIT);cv.style.visibility='hidden';clear=true}return}
+    if(clear){cv.style.visibility='visible';clear=false}
+    gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(uP,Math.min(gp,.999));gl.uniform1f(uT,now*.001);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  };
+  window.__gooP=()=>gp;
+})();
+
 /* ================= loop ================= */
 const heroEl=$('#hero'),vitEl=$('#vitrine'),whereEl=$('#where');
 const tops=new Map();
@@ -434,6 +576,7 @@ function frame(t){
   }
   if(wr.bottom>-50&&wr.top<vh)updateKiosk(dt);
   drawGoo(t);
+  if(window.__gooTick)window.__gooTick(t);
   requestAnimationFrame(frame);
 }
 function resize(){
@@ -683,109 +826,7 @@ window.__barInfo={ok:true,p:0,bottom:0,cx:0,width:0,size:0};
 /* ================= DERRETIMENTO: cortina contínua y = dripEdge(x) ================= */
 {
 const mcv=document.getElementById('melt');
-const MFS=`
-varying vec2 vUv;
-uniform float uProgress,uTime,uN;
-uniform vec2 uRes;
-uniform float uCx[9],uW[9],uA[9],uS[9];
-uniform float uTx[6],uTw[6],uTa[6];
-float asp;
-vec2 edgeB(float px){
-  float x=px/asp;
-  float c=smoothstep(.30,.72,uProgress);
-  float e=-.12+1.28*c,de=0.;
-  float wv=smoothstep(.05,.3,c)*(1.-.5*c);
-  e+=wv*(.010*sin(x*7.+uTime*.35)+.005*sin(x*13.-uTime*.5));
-  de+=wv*(.070*cos(x*7.+uTime*.35)+.065*cos(x*13.-uTime*.5));
-  for(int i=0;i<9;i++){
-    if(float(i)>=uN)break;
-    float u=(x-uCx[i])/uW[i];
-    float g=smoothstep(uS[i],uS[i]+.5,c);
-    float ex=uA[i]*g*exp(-u*u);
-    e+=ex;de+=ex*(-2.*u/uW[i]);
-  }
-  return vec2(e,de/asp);
-}
-vec2 edgeT(float px){
-  float x=px/asp;
-  float o=smoothstep(.82,1.,uProgress);
-  float s=sin(3.14159265*o);
-  float e=-.2+1.5*o,de=0.;
-  e+=.012*s*sin(x*7.+uTime*.4);
-  de+=.084*s*cos(x*7.+uTime*.4);
-  for(int k=0;k<6;k++){
-    float u=(x-uTx[k])/uTw[k];
-    float ex=uTa[k]*s*exp(-u*u);
-    e-=ex;de-=ex*(-2.*u/uTw[k]);
-  }
-  return vec2(e,de/asp);
-}
-float field(vec2 p){
-  float d=100.;
-  if(uProgress<.73){
-    vec2 b=edgeB(p.x);
-    d=(b.x-p.y)*inversesqrt(1.+b.y*b.y);
-  }
-  if(uProgress>.82){
-    vec2 t=edgeT(p.x);
-    d=min(d,(p.y-t.x)*inversesqrt(1.+t.y*t.y));
-  }
-  return d;
-}
-float ripple(vec2 p){
-  return .5*sin(p.x*9.+p.y*4.-uTime*.4)+.3*sin(p.x*17.-p.y*7.+uTime*.3);
-}
-float prof(float f,float t){
-  float k=1.-clamp(f/t,0.,1.);
-  return sqrt(max(0.,1.-k*k));
-}
-void main(){
-  if(uProgress<.29){gl_FragColor=vec4(0.);return;}
-  asp=uRes.x/uRes.y;
-  vec2 uv=vec2(gl_FragCoord.x/uRes.x,1.-gl_FragCoord.y/uRes.y);
-  vec2 p=vec2(uv.x*asp,uv.y);
-  float e=1.5/uRes.y;
-  float t=.03;
-  float F=field(p);
-  float inside=smoothstep(-e,e,F);
-  float shadow=0.;
-  if(F<.02&&uProgress<.73){
-    float Fs=field(p-vec2(0.,.024));
-    shadow=.55*smoothstep(-.07,.012,Fs)*(1.-inside);
-  }
-  if(inside<.003){gl_FragColor=vec4(0.,0.,0.,shadow);return;}
-  vec3 n;
-  if(F>t*1.3){
-    float a1=p.x*9.+p.y*4.-uTime*.4,a2=p.x*17.-p.y*7.+uTime*.3;
-    float gx=.5*9.*cos(a1)+.3*17.*cos(a2),gy=.5*4.*cos(a1)-.3*7.*cos(a2);
-    n=normalize(vec3(-gx*t*1.3,-gy*t*1.3,1.));
-  }else{
-    float h0=prof(F,t)+ripple(p);
-    float hx=prof(field(p+vec2(e,0.)),t)+ripple(p+vec2(e,0.));
-    float hy=prof(field(p+vec2(0.,e)),t)+ripple(p+vec2(0.,e));
-    n=normalize(vec3(-(hx-h0)/e*t*1.3,-(hy-h0)/e*t*1.3,1.));
-  }
-  vec3 V=vec3(0.,0.,1.);
-  vec3 L1=normalize(vec3(-.45,-.55,.7));
-  vec3 L2=normalize(vec3(-.35,.55,.75));
-  vec3 L3=normalize(vec3(.6,.4,.5));
-  float dif=.55*max(dot(n,L1),0.)+.45*max(dot(n,L2),0.);
-  float s1=pow(max(dot(n,normalize(L1+V)),0.),60.);
-  float s2=pow(max(dot(n,normalize(L2+V)),0.),70.);
-  float s3=pow(max(dot(n,normalize(L3+V)),0.),40.);
-  vec3 deep=vec3(.106,.039,.012);
-  vec3 body=vec3(.239,.110,.043);
-  vec3 crest=vec3(.353,.165,.071);
-  float rim=1.-n.z;
-  vec3 col=mix(deep,body,(1.-smoothstep(t*.6,t*5.,F))+.35);
-  col=mix(col,crest,smoothstep(.08,.55,rim));
-  col*=.62+.7*dif;
-  float edgeMask=.35+.65*(1.-smoothstep(0.,t*2.2,F));
-  col+=vec3(1.,.91,.78)*(s1+s2)*.55*edgeMask;
-  col+=vec3(1.,.616,.26)*s3*.4*edgeMask;
-  col=min(col,vec3(.98,.80,.60));
-  gl_FragColor=vec4(col,inside);
-}`;
+const MFS=window.__MFS;
 let mr=null;
 try{mr=new THREE.WebGLRenderer({canvas:mcv,alpha:true,antialias:false,powerPreference:'high-performance'})}catch(err){mr=null}
 if(mr){
@@ -830,33 +871,6 @@ if(mr){
   function mstop(){mrun=false;cancelAnimationFrame(mraf)}
   new IntersectionObserver(es=>{es[0].isIntersecting?mstart():mstop()},{threshold:0}).observe(hero);
 
-  /* ---- mesma cortina nas transições entre seções (canvas #goo, fixo) ---- */
-  const gcv=document.getElementById('goo');
-  let gr=null;try{gr=new THREE.WebGLRenderer({canvas:gcv,alpha:true,antialias:false,powerPreference:'high-performance'})}catch(err){gr=null}
-  if(gr){
-    gr.setPixelRatio(Math.min(window.devicePixelRatio||1,mobile?1:1.5));gr.setClearColor(0x000000,0);
-    const grng=rngf(41),gN=narrowScr?7:9,gcx=[],gww=[],gaa=[],gss=[];
-    for(let i=0;i<9;i++){const u=(Math.min(i,gN-1)+.5)/gN,c=clamp(u+(grng()-.5)*(.6/gN),.03,.97),cw=1-Math.abs(c-.5)*2;
-      gcx.push(c);gww.push((.055+.045*grng())*(.85+.4*cw));gaa.push((.06+.12*grng())*(.6+.6*cw));gss.push((1-cw)*.2+grng()*.12)}
-    const gtx=[],gtw=[],gta=[];for(let k=0;k<6;k++){gtx.push(clamp((k+.5)/6+(grng()-.5)*.08,.03,.97));gtw.push(.09+.06*grng());gta.push(.05+.06*grng())}
-    const GU={uProgress:{value:0},uTime:{value:0},uN:{value:gN},uRes:{value:new THREE.Vector2(1,1)},
-      uCx:{value:gcx},uW:{value:gww},uA:{value:gaa},uS:{value:gss},uTx:{value:gtx},uTw:{value:gtw},uTa:{value:gta}};
-    const gsc=new THREE.Scene(),gcam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-    gsc.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:GU,
-      vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:MFS,transparent:true,depthTest:false,depthWrite:false})));
-    function gresize(){const w=innerWidth,h=innerHeight;gr.setSize(w,h,false);GU.uRes.value.copy(gr.getDrawingBufferSize(new THREE.Vector2()))}
-    addEventListener('resize',gresize);gresize();
-    let gp=0,gclear=false,glast=performance.now();
-    (function gframe(now){
-      requestAnimationFrame(gframe);
-      const dt=Math.min(.05,(now-glast)/1000);glast=now;
-      const q=window.__gooQ;
-      const tgt=q<0?0:.3+.7*q;                 // mesmas fases do hero: cobre, segura, abre de cima pra baixo
-      gp+=(tgt-gp)*(1-Math.pow(1-.2,dt*60));
-      if(gp<.29){if(!gclear){gr.clear();gcv.style.visibility='hidden';gclear=true}return}
-      if(gclear){gcv.style.visibility='visible'}gclear=false;GU.uProgress.value=Math.min(gp,.999);GU.uTime.value=reduce?0:now*.001;gr.render(gsc,gcam);
-    })(performance.now());
-  }
 }
 }
 
