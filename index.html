@@ -694,11 +694,11 @@ function frame(t){
   {const sy0=scrollY,H0=tops.get(heroEl);
    if(H0&&!reduce){
     const pp=(sy0-H0.top)/(H0.height-vh);
-    if(pp<.12)apDone=false;
-    if(!apOn&&!apDone&&pp>=.16&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
+    if(pp<.004)apDone=false;
+    if(!apOn&&!apDone&&pp>=.008&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
       apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+.88*(H0.height-vh);wOn=false}
     if(apOn){
-      const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/800),rem=apEnd-apY;
+      const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/600),rem=apEnd-apY;
       const sp=46*vh/100*clamp(Math.pow(.5/Math.max(.2,apSlope(p2)),.7),.3,1.4)*ramp*Math.min(1,.2+rem/(vh*.1));
       apY+=sp*dt/1000;scrollTo(0,apY);
       if(apY>=apEnd-.5||t-apT0>30000){apOn=false;apDone=true}
