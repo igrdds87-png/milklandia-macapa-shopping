@@ -26,7 +26,7 @@ img{display:block;max-width:100%}
 /* ---------- nav ---------- */
 nav{position:fixed;z-index:60;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(12px + env(safe-area-inset-top)) 18px 12px;pointer-events:none}
 nav img{height:26px;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}
-nav .pill{pointer-events:auto;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:7px 12px;border-radius:99px;background:rgba(20,11,8,.78);border:1px solid rgba(255,246,236,.18);color:var(--cream)}
+nav .pill{pointer-events:auto;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;padding:7px 12px;border-radius:99px;background:rgba(14,7,5,.86);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,246,236,.18);color:var(--cream)}
 nav .pill b{color:var(--orange2)}
 
 
@@ -64,18 +64,18 @@ nav{transition:opacity .9s .25s,transform .9s .25s}
 #bar3d,#melt{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #melt{z-index:2}#sparks{z-index:3}.copy{z-index:4}
 .copy{position:absolute;left:0;right:0;bottom:calc(7% + env(safe-area-inset-bottom));padding:0 22px;text-align:center;
-  opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
-.copy.on{opacity:1;transform:none}
+  opacity:0;transform:translateY(22px);transition:opacity .3s ease,transform .3s ease;pointer-events:none}
+.copy.on{opacity:1;transform:none;transition:opacity .5s ease .35s,transform .5s ease .35s}
 .copy .eyebrow{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--orange2);margin-bottom:12px}
 .copy h1,.copy h2{font-size:clamp(28px,6.4vw,64px);line-height:1.04;font-weight:800;letter-spacing:-.02em;text-wrap:balance;text-shadow:0 4px 24px rgba(0,0,0,.55)}
 .copy em{font-family:var(--script);font-style:normal;font-weight:400;color:var(--orange2);letter-spacing:0;padding:0 .06em}
 .copy p{margin:14px auto 0;max-width:520px;font-size:clamp(13px,1.9vw,17px);line-height:1.5;color:rgba(255,246,236,.82)}
-.hint{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,246,236,.55);transition:opacity .4s}
+.hint{position:absolute;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,246,236,.55);transition:opacity .4s}
 .hint::after{content:"";display:block;width:1px;height:22px;margin:8px auto 0;background:linear-gradient(var(--orange2),transparent);animation:hint 1.6s ease-in-out infinite}
 @keyframes hint{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 
 /* ---------- vitrine ---------- */
-#vitrine{position:relative;z-index:1;margin-top:-173vh;margin-top:-173svh;height:430vh;background:linear-gradient(#0b0402,#241209 55%,#1b0e09)}
+#vitrine{position:relative;z-index:1;margin-top:-147vh;margin-top:-147svh;height:430vh;background:linear-gradient(#0b0402,#241209 55%,#1b0e09)}
 #vitrine .stick{background:radial-gradient(80% 60% at 50% 55%,rgba(232,128,26,.16),transparent 70%)}
 .sec-head{position:absolute;top:calc(64px + env(safe-area-inset-top));left:0;right:0;text-align:center;padding:0 20px}
 .sec-head .eyebrow{font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--orange2)}
@@ -96,6 +96,7 @@ nav{transition:opacity .9s .25s,transform .9s .25s}
 /* ---------- neon ---------- */
 #neon{position:relative;min-height:100vh;min-height:100svh;padding:110px 20px 120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;text-align:center;
   background:linear-gradient(180deg,transparent 72%,#0e0709 100%),radial-gradient(70% 55% at 50% 45%,#2b1636 0%,#160c1c 55%,#0e0709 100%);overflow:hidden}
+#neon::after{content:"";position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(#1b0e09,rgba(27,14,9,0));pointer-events:none}
 #neon::before{content:"";position:absolute;inset:0;opacity:.35;-webkit-mask-image:linear-gradient(#000 0,#000 62%,transparent 96%);mask-image:linear-gradient(#000 0,#000 62%,transparent 96%);
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 2px,transparent 2px 46px),repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 2px,transparent 2px 92px)}
 #neon .eyebrow{position:relative;font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#ffb36a}
@@ -350,10 +351,13 @@ let hpv=0;
 function updateHero(p,t){
   const info=window.__barInfo;
   const ps=(info&&info.ok)?info.p:p;          // sincroniza com o progresso suavizado da barra 3D
-  window.__heroP=p;
-  const ks=ps<.1?1:ps<.3?2:ps<.47?3:0;
+  /* platôs: 0-18 repouso · 18-42 desmonta · 42-54 gomos abertos · 54-82 derrete · 82-100 fecha e entrega */
+  const K=[[0,0],[.18,.07],[.42,.19],[.54,.23],[.82,.72],[1,1]];
+  let po=1;for(let i=1;i<K.length;i++){if(p<=K[i][0]){const a=K[i-1],b=K[i];po=a[1]+(b[1]-a[1])*(p-a[0])/(b[0]-a[0]);break}}
+  window.__heroP=po;
+  const ks=p<.14?1:p<.19?0:p<.38?2:p<.43?0:p<.80?3:0;      /* faixas mortas entre legendas */
   if(ks!==lastKs){lastKs=ks;copyEls.forEach(c=>c.classList.toggle('on',+c.dataset.k===ks));}
-  hintEl.style.opacity=ps<.04?1:0;
+  hintEl.style.opacity=p<.05?1:0;
   const ef=Math.round((1-sm(.74,.8,ps))*100)/100;if(ef!==lastEnd){lastEnd=ef;bgEl.style.opacity=ef;sparkEl.style.opacity=ef}
 }
 /* faíscas de cacau */
@@ -410,7 +414,7 @@ function updateRing(p){
   let best=0,bd=999;
   cards.forEach((c,i)=>{
     let a=((i*360/N+ang)%360+540)%360-180;const ab=Math.abs(a);
-    c.style.opacity=(1-clamp((ab-35)/110)*.72).toFixed(3);
+    const op=clamp(1-(ab-32)/58);c.style.opacity=op.toFixed(3);c.style.pointerEvents=op<.02?'none':'';c.style.visibility=op<.01?'hidden':'visible';
     if(ab<bd){bd=ab;best=i}
   });
   setCap(best);
@@ -425,7 +429,7 @@ const nl=$$('.nl');
 if('IntersectionObserver' in window){
   const io=new IntersectionObserver(es=>es.forEach(en=>{
     if(en.isIntersecting){nl.forEach((n,i)=>setTimeout(()=>n.classList.add('on'),i*420));io.disconnect()}
-  }),{threshold:.35});io.observe($('#neon'));
+  }),{threshold:.4,rootMargin:'0px 0px -28% 0px'});io.observe($('#neon'));
 }else nl.forEach(n=>n.classList.add('on'));
 
 /* ================= QUIOSQUE 3D (CSS) ================= */
@@ -572,7 +576,8 @@ function frame(t){
   if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));updateHero(tp,t);hp=(window.__barInfo&&window.__barInfo.ok)?window.__barInfo.p:tp;drawSparks(t,hp)}
   if(vr.bottom>-50&&vr.top<vh){
     if(!down){drag+=dragV;dragV*=.93;if(Math.abs(dragV)<.2){const st=360/N,tg=Math.round(drag/st)*st;drag+=(tg-drag)*.1}}
-    rp=smooth(rp,clamp(-vr.top/(vr.height-vh)),dt);updateRing(rp);
+    const vt=tops.get(vitEl).top,ht=tops.get(heroEl),R=vr.height-vh,s0=Math.max(vt,ht.top+ht.height-vh)+R*.09;
+    rp=smooth(rp,clamp((sy-s0)/(vt+R-s0)),dt);updateRing(rp);
   }
   if(wr.bottom>-50&&wr.top<vh)updateKiosk(dt);
   drawGoo(t);
@@ -751,8 +756,8 @@ decal.position.z=discTop+.002;medal.add(decal);
 /* ---------- tamanho / câmera ---------- */
 let W=1,H=1,D=19.5,visHalfW=2.8,narrow=1;
 function resize(){
-  W=stick.clientWidth||innerWidth;H=stick.clientHeight||innerHeight;
-  renderer.setSize(W,H,false);
+  W=Math.max(2,stick.clientWidth||innerWidth);H=Math.max(2,stick.clientHeight||innerHeight);
+  try{renderer.setSize(W,H,false)}catch(err){return}
   cam.aspect=W/H;
   const visH=6.7/.54;D=visH/(2*Math.tan(THREE.MathUtils.degToRad(cam.fov/2)));
   if(W/H<.62)D*=1.0+(0.62-W/H)*.35;
@@ -850,8 +855,8 @@ if(mr){
     fragmentShader:MFS,transparent:true,depthTest:false,depthWrite:false});
   msc.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),mmat));
   function mresize(){
-    const MW=stick.clientWidth||innerWidth,MH=stick.clientHeight||innerHeight;
-    mr.setSize(MW,MH,false);
+    const MW=Math.max(2,stick.clientWidth||innerWidth),MH=Math.max(2,stick.clientHeight||innerHeight);
+    try{mr.setSize(MW,MH,false)}catch(err){return}
     U.uRes.value.copy(mr.getDrawingBufferSize(new THREE.Vector2()));
   }
   new ResizeObserver(mresize).observe(stick);addEventListener('resize',mresize);mresize();
