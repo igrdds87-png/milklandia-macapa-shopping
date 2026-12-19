@@ -55,7 +55,7 @@ nav{transition:opacity .9s .25s,transform .9s .25s}
 .mark{height:0}
 
 /* ---------- hero ---------- */
-#hero{position:relative;height:400vh;z-index:3;pointer-events:none}
+#hero{position:relative;height:480vh;z-index:3;pointer-events:none}
 .stick{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;
   background:radial-gradient(90% 70% at 50% 42%,#4a2a1b 0%,#2a160e 45%,#140b08 100%)}
 #hero .stick{background:none}
@@ -75,7 +75,7 @@ nav{transition:opacity .9s .25s,transform .9s .25s}
 @keyframes hint{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
 
 /* ---------- vitrine: palco magnético ---------- */
-#vitrine{position:relative;z-index:1;margin-top:-154vh;margin-top:-154svh;background:linear-gradient(#0b0402 0,#150a05 45%,#1b0e09 100%);overflow-x:clip}
+#vitrine{position:relative;z-index:1;margin-top:-168vh;margin-top:-168svh;background:linear-gradient(#0b0402 0,#150a05 45%,#1b0e09 100%);overflow-x:clip}
 .vpad{height:150vh;height:150svh}
 .vstage{position:sticky;top:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(76px + env(safe-area-inset-top)) 0 calc(36px + env(safe-area-inset-bottom));overflow-x:clip;--g:#8a4a14}
 .vglow{position:absolute;left:50%;top:46%;width:min(150vw,1100px);height:min(120vw,820px);transform:translate(-50%,-50%);background-color:var(--g);opacity:.42;-webkit-mask-image:radial-gradient(closest-side,#000 0,transparent 100%);mask-image:radial-gradient(closest-side,#000 0,transparent 100%);transition:background-color .7s ease;pointer-events:none}
@@ -673,8 +673,18 @@ function rel(e,y){const m=tops.get(e);return {top:m.top-y,height:m.height,bottom
 let hp=0,heroGone=false;
 function smooth(c,tg,dt){const d=tg-c;return Math.abs(d)<.0004?tg:c+d*(1-Math.exp(-dt/130))}
 let last=0;
+/* rolagem do mouse/trackpad mais calma: ~55% da distância, com inércia suave */
+let wTgt=0,wCur=0,wOn=false;
+addEventListener('wheel',e=>{
+  if(e.ctrlKey||reduce||e.deltaMode===2||document.documentElement.classList.contains('loading'))return;
+  if(Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  e.preventDefault();
+  if(!wOn){wTgt=wCur=scrollY;wOn=true}
+  wTgt=clamp(wTgt+e.deltaY*.55,0,document.documentElement.scrollHeight-innerHeight);
+},{passive:false});
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;
+  if(wOn){wCur+=(wTgt-wCur)*(1-Math.exp(-dt/110));if(Math.abs(wTgt-wCur)<.5){wCur=wTgt;wOn=false}scrollTo(0,wCur)}
   const sy=scrollY,hr=rel(heroEl,sy),vr=rel(vitEl,sy),wr=rel(whereEl,sy);
   {const g=hr.bottom<-30;if(g!==heroGone){heroGone=g;heroEl.style.visibility=g?'hidden':'visible'}}
   if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));updateHero(tp,t);hp=(window.__barInfo&&window.__barInfo.ok)?window.__barInfo.p:tp;drawSparks(t,hp)}
