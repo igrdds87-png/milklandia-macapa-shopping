@@ -46,6 +46,8 @@ nav .pill b{color:var(--orange2)}
 
 /* ---------- hero ---------- */
 #hero{position:relative;height:520vh}
+#hero .stick::after{content:"";position:absolute;left:0;right:0;bottom:0;height:16%;background:linear-gradient(rgba(20,11,8,0),#140b08);pointer-events:none}
+#hero .copy,#hero .hint{z-index:1}
 .stick{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;
   background:radial-gradient(90% 70% at 50% 42%,#4a2a1b 0%,#2a160e 45%,#140b08 100%)}
 #sparks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -72,6 +74,7 @@ nav .pill b{color:var(--orange2)}
   background:radial-gradient(circle at 35% 30%,#8a4e32,#4a2616 60%,#2f170d)}
 #badge{max-width:none;position:absolute;left:0;top:0;width:calc(var(--s)*1.5);margin:calc(var(--s)*-.75) 0 0 calc(var(--s)*-.75);
   transform:translateZ(calc(var(--s)*.17 + 11px));filter:drop-shadow(0 3px 6px rgba(0,0,0,.45)) brightness(.9)}
+html.gl #fall,html.gl #pool,html.gl #puddle{display:none!important}
 #fall{position:absolute;left:0;right:0;bottom:0;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(transparent,#000 36px);mask-image:linear-gradient(transparent,#000 36px)}
 .st{position:absolute;top:0;will-change:transform;visibility:hidden;border-radius:0 0 999px 999px;
  background:linear-gradient(90deg,#2a150c 0,#5a3020 22%,#7a4429 34%,#4a2616 52%,#2f170d 80%,#24120a 100%);
@@ -263,7 +266,7 @@ const rng=seed=>()=>((seed=(seed*16807)%2147483647)/2147483647);
 
 /* ================= HERO: barra 3D ================= */
 const COLS=4,ROWS=6;
-const bar=$('#bar'),puddle=$('#puddle'),badge=$('#badge');
+const scene=$('.scene'),bar=$('#bar'),puddle=$('#puddle'),badge=$('#badge');
 const R=rng(11),tiles=[];
 for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
   const el=document.createElement('div');el.className='tile';
@@ -338,10 +341,11 @@ function updateHero(p){
   puddle.style.opacity=clamp(m*1.5);
   puddle.style.transform='translate3d(-50%,-50%,0) scale('+(pw/puddleW)+')';
   puddle.style.top=(vh*.41+ROWS*(S+g)/2*.92+m*S*1.35)+'px';
-  const ks=p<.24?1:p<.6?2:p>=.64?3:0;
+  const ks=p<.24?1:p<.6?2:p>=.88?4:p>=.64?3:0;
   if(ks!==lastKs){lastKs=ks;copyEls.forEach(c=>c.classList.toggle('on',+c.dataset.k===ks||(ks===0&&c.dataset.k==='2')));}
   hintEl.style.opacity=p<.04?1:0;
-  updateFall(p);
+  if(!useGL)updateFall(p);
+  scene.style.visibility=p>.985?'hidden':'';
 }
 
 /* faíscas de cacau */
@@ -548,6 +552,130 @@ function drawGoo(t){
   for(let i=n;i<bands.length;i++)bands[i].T.style.visibility='hidden';
 }
 
+/* ================= CHOCOLATE LÍQUIDO (WebGL) ================= */
+const FS=`precision highp float;
+uniform vec2 uRes;uniform float uK,uT,uPool,uTop,uQ,uFilm,uFing;uniform vec4 uS[8];
+float hash(float n){return fract(sin(n*127.1)*43758.5453);}
+float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),mix(hash2(i+vec2(0.,1.)),hash2(i+vec2(1.,1.)),f.x),f.y);}
+float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+float cap(vec2 p,float r1,float r2,float h){p.x=abs(p.x);float b=(r1-r2)/h;float a=sqrt(max(1.-b*b,0.001));float k=dot(p,vec2(-b,a));
+ if(k<0.)return length(p)-r1;if(k>a*h)return length(p-vec2(0.,h))-r2;return dot(p,vec2(a,b))-r1;}
+float streams(vec2 p){
+ float d=1e4;vec2 q=p;q.x+=4.*sin(p.y*.016+1.7)+2.*sin(p.y*.043);
+ for(int i=0;i<8;i++){vec4 s=uS[i];float h=s.z-s.y;
+  if(s.w>0.&&h>0.){float r1=s.w*1.3,rn=s.w*.78;float hh=max(h,abs(r1-rn)+1.);vec2 pp=q-vec2(s.x,s.y);
+   float dc=cap(pp,r1,rn,hh);float db=length(pp-vec2(0.,h))-s.w*.95;d=smin(d,smin(dc,db,s.w*.9),12.);}}
+ return d;}
+float poolSD(vec2 p){float w=6.*sin(p.x*.021+uT*1.3)+4.*sin(p.x*.047-uT*1.7+1.)+2.*sin(p.x*.11+uT*2.1);return (uPool+w)-p.y;}
+float clipSD(vec2 p){
+ float d=(uTop+26.*(vn(vec2(p.x*.011,uT*.12))-.5)+10.*(vn(vec2(p.x*.035+7.,uT*.2))-.5)+4.*sin(p.x*.06-uT*1.4))-p.y;
+ if(uFing>.001){float cw=uRes.x/6.5;float ci=floor(p.x/cw);
+  for(int k=-1;k<=1;k++){float id=ci+float(k);float hx=hash(id*7.13+1.),hl=hash(id*3.77+5.);
+   float xc=(id+.2+.6*hx)*cw;float L=uRes.y*(.06+.34*hl*hl)*uFing;float w=5.+9.*hash(id*9.1+2.);
+   if(L>2.){vec2 pp=vec2(p.x-xc,uTop-p.y);float hh=max(L,w*.8+1.);d=smin(d,cap(pp,w,w*.2,hh),18.);}}}
+ return d;}
+float field(vec2 p){float s=smin(streams(p),poolSD(p),14.);if(uTop>-500.)s=max(s,clipSD(p));return s;}
+float hgt(vec2 p,float s){float t=clamp(-s/26.,0.,1.);
+ return sqrt(max(0.,1.-(1.-t)*(1.-t)))*26.+7.*vn(p*.006+vec2(uT*.05,-uT*.12))+1.2*vn(p*.02+vec2(uT*.08,0.));}
+vec4 over(vec4 s,vec4 d){return vec4(s.rgb+d.rgb*(1.-s.a),s.a+d.a*(1.-s.a));}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,uRes.y*uK-gl_FragCoord.y)/uK;
+ float s=field(p);
+ float ss=field(p+vec2(5.,10.));
+ vec4 o=vec4(0.,0.,0.,(1.-smoothstep(-2.,20.,ss))*.42);
+ if(uTop>-500.&&uFilm>.001){
+  float cs=clipSD(p);
+  if(cs>0.){float st=vn(vec2(p.x*.07,p.y*.004+3.));float g=st-vn(vec2(p.x*.07+.9,p.y*.004+3.));
+   float fa=uFilm*exp(-cs/(uRes.y*.09))*(.2+.8*st)*.62;
+   vec3 fc=vec3(.2,.1,.055)+vec3(1.,.72,.5)*max(g,0.)*.28;
+   o=over(vec4(fc*fa,fa),o);}}
+ float a=smoothstep(1.2,-1.2,s);
+ if(a>0.){
+  float e=1.6;float h0=hgt(p,s);
+  float hx=hgt(p+vec2(e,0.),field(p+vec2(e,0.)));float hy=hgt(p+vec2(0.,e),field(p+vec2(0.,e)));
+  vec3 n=normalize(vec3(-(hx-h0)/e,-(hy-h0)/e,1.));
+  float t=clamp(-s/26.,0.,1.);
+  vec3 base=mix(vec3(.46,.22,.1),vec3(.17,.085,.05),smoothstep(0.,.85,t));
+  vec3 L=normalize(vec3(-.5,-.6,.62));
+  float df=max(dot(n,L),0.);
+  vec3 col=base*(.4+.85*df);
+  float sp=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),70.)*.95+pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),14.)*.14;
+  vec3 r=reflect(vec3(0.,0.,-1.),n);
+  float up=clamp(-r.y*.5+.5,0.,1.);
+  vec3 env=mix(vec3(.05,.03,.02),vec3(.8,.52,.32),smoothstep(.5,1.,up));
+  float box=smoothstep(.28,.0,abs(r.x+.35))*smoothstep(.22,.0,abs(r.y+.55));
+  float fr=.05+.95*pow(1.-n.z,4.);
+  col+=env*(fr*.95+.035)+vec3(1.,.9,.8)*box*(.1+fr)*.9+vec3(1.,.92,.8)*sp;
+  col+=vec3(.5,.18,.05)*pow(1.-t,3.)*.35;
+  col*=.86+.14*(1.-p.y/uRes.y);
+  o=over(vec4(col*a,a),o);
+ }
+ gl_FragColor=o;}`;
+const VS='attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+let useGL=false,gl=null,cv=null,U={},GK=1,gkMin=.5,slow=0;
+const sArr=new Float32Array(32),cs=[];
+function initGL(){
+  try{
+    cv=document.createElement('canvas');cv.id='choc';
+    cv.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;z-index:55;pointer-events:none;display:none';
+    gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:'high-performance'});
+    if(!gl)return;
+    const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));return sh};
+    const pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,VS));gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+    if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error('link');
+    gl.useProgram(pr);
+    const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const al=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(al);gl.vertexAttribPointer(al,2,gl.FLOAT,false,0,0);
+    for(const n of ['uRes','uK','uT','uPool','uTop','uQ','uFilm','uFing','uS'])U[n]=gl.getUniformLocation(pr,n);
+    gl.clearColor(0,0,0,0);
+    document.body.appendChild(cv);
+    document.documentElement.classList.add('gl');
+    GK=Math.min(devicePixelRatio||1,1.25);useGL=true;
+  }catch(err){useGL=false;if(cv&&cv.parentNode)cv.remove()}
+}
+function sizeChoc(){
+  if(!useGL)return;
+  cv.width=Math.round(vw*GK);cv.height=Math.round(vh*GK);
+  const r=rng(31),g=S*1.11;cs.length=0;
+  for(let i=0;i<6;i++)
+    cs.push({x:vw/2+(i-2.5)*g*.8+(r()-.5)*S*.25,w:S*(.28+r()*.16),d:r()*.15,sp:.09+r()*.09,l:.6+r()*.4});
+}
+let chocOn=false,lastCT=0;
+function chocFrame(t,dt){
+  if(!useGL)return;
+  const H=vh;
+  const r0=tops.get(marks[0]).top-scrollY;
+  const q=clamp((H*.96-r0)/(H*.88));
+  const F=sm(.84,.99,hp);
+  const act=(F>0&&q<.995)||(q>0&&q<.995);
+  if(!act){if(chocOn){cv.style.display='none';chocOn=false}return}
+  if(!chocOn){cv.style.display='block';chocOn=true;slow=0}
+  // resolução adaptativa
+  if(dt>26){if(++slow>25&&GK>gkMin*Math.min(devicePixelRatio||1,1.25)){GK*=.85;slow=0;cv.width=Math.round(vw*GK);cv.height=Math.round(vh*GK)}}else if(slow>0)slow--;
+  const g=S*1.11,mL=sm(.64,.94,hp);
+  const y0=vh*.41+2.5*g+mL*S*1.5+S*(1+mL*.28)*.5-S*.22;
+  for(let i=0;i<8;i++){
+    const c=cs[i]||{x:0,w:0,d:0,sp:.1,l:1};const f=sm(.56+c.d,.56+c.d+c.sp,hp);
+    const w=c.w*sm(0,.1,f);
+    sArr[i*4]=c.x;sArr[i*4+1]=y0;sArr[i*4+2]=f>0?y0+Math.pow(f,1.35)*(H-y0+140)*c.l+1:y0;sArr[i*4+3]=f>0?w:0;
+  }
+  const Fe=F*F*(3-2*F);
+  const qe=q*.65+sm(0,1,q)*.35;
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.uRes,vw,vh);gl.uniform1f(U.uK,cv.width/vw);gl.uniform1f(U.uT,t*.001);
+  gl.uniform1f(U.uPool,lerp(H+40,-120,Fe));
+  gl.uniform1f(U.uTop,q>0?lerp(-60,H+330,qe):-1000);
+  gl.uniform1f(U.uQ,q);
+  gl.uniform1f(U.uFilm,1-sm(.45,1,q));
+  gl.uniform1f(U.uFing,0);
+  gl.uniform4fv(U.uS,sArr);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+initGL();
+
 /* ================= loop ================= */
 const heroEl=$('#hero'),vitEl=$('#vitrine'),whereEl=$('#where');
 const tops=new Map();
@@ -569,12 +697,13 @@ function frame(t){
   }
   if(wr.bottom>-50&&wr.top<vh)updateKiosk(dt);
   drawGoo(t);
+  chocFrame(t,dt);
   requestAnimationFrame(frame);
 }
 function resize(){
   vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,1.25);
   if(lastGW!==vw||!bands.length||Math.abs(DH-Math.round(vh*.2))>20)rebuildGoo();
-  sizeHero();initSparks();sizeRing();sizeKiosk();lastHeroKey='';lastRingKey='';
+  sizeHero();sizeChoc();initSparks();sizeRing();sizeKiosk();lastHeroKey='';lastRingKey='';
   for(const b of bands){b.T.style.height=(vh+20)+'px';b.A.style.height=vh+'px'}
   measure();
 }
