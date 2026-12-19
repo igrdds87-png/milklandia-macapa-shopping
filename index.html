@@ -685,7 +685,7 @@ addEventListener('wheel',e=>{
 /* AUTO-PLAY do hero: ao começar a desmontar, o resto roda sozinho em ritmo constante até a vitrine */
 const APK=[[0,0],[.18,.07],[.42,.19],[.54,.23],[.82,.72],[1,1]];
 function apSlope(p){for(let i=1;i<APK.length;i++){if(p<=APK[i][0]){return (APK[i][1]-APK[i-1][1])/(APK[i][0]-APK[i-1][0])}}return 1.5}
-let apOn=false,apDone=false,apY=0,apT0=0,apEnd=0,lastSy=0;
+let apFin=0,apOn=false,apDone=false,apY=0,apT0=0,apEnd=0,lastSy=0;
 const apStop=e=>{if(apOn&&e.cancelable)e.preventDefault()};
 addEventListener('wheel',apStop,{passive:false});addEventListener('touchmove',apStop,{passive:false});
 addEventListener('keydown',e=>{if(apOn&&['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar'].includes(e.key))e.preventDefault()});
@@ -696,12 +696,13 @@ function frame(t){
     const pp=(sy0-H0.top)/(H0.height-vh);
     if(pp<.004)apDone=false;
     if(!apOn&&!apDone&&pp>=.008&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
-      apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+.88*(H0.height-vh);wOn=false}
+      apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+(H0.height-vh)-2;apFin=0;wOn=false}
     if(apOn){
       const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/600),rem=apEnd-apY;
       const sp=46*vh/100*clamp(Math.pow(.5/Math.max(.2,apSlope(p2)),.7),.3,1.4)*ramp*Math.min(1,.2+rem/(vh*.1));
-      apY+=sp*dt/1000;scrollTo(0,apY);
-      if(apY>=apEnd-.5||t-apT0>30000){apOn=false;apDone=true}
+      if(!apFin){apY+=sp*dt/1000;scrollTo(0,Math.min(apY,apEnd))}
+      if(!apFin&&apY>=apEnd-.5)apFin=t;                 /* chegou ao fim: espera a cortina terminar de abrir */
+      if((apFin&&t-apFin>1300)||t-apT0>40000){apOn=false;apDone=true}
     }
     lastSy=apOn?apY:sy0;
    }}
