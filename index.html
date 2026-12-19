@@ -402,58 +402,18 @@ function updateKiosk(dt){
 }
 
 /* ================= GOO (transição de chocolate) ================= */
-const goo=$('#goo'),gx=goo.getContext('2d');
+const goo=$('#goo');
 const marks=$$('[data-goo]');
-const drips=[];(function(){const r=rng(3);for(let i=0;i<30;i++)drips.push({x:r(),l:.05+r()*.2,w:10+r()*20,p:r()})})();
-let introT=1, introStart=null;
-function gooBand(q,t){
-  // faixa de chocolate que desce: borda de cima ondulada, borda de baixo com pingos arredondados
-  const W=goo.width,H=goo.height;
-  const yB=clamp(q*2)*H*1.02, yT=clamp((q-.5)*2)*H;
-  if(yB<=0||yT>=H)return;
-  const step=3*dpr, amp=5*dpr, grow=clamp(q*3.2);
-  const wavy=yT>1;
-  const xs=[],ys=[];
-  for(let x=0;x<=W+step;x+=step){
-    let y=H+30;
-    if(yB<H){
-      let add=0;
-      for(const d of drips){const dx=(x-d.x*W)/(d.w*dpr);
-        if(dx>-1&&dx<1){const v=d.l*H*grow*Math.pow(1-dx*dx,.55)*(.6+.4*Math.sin(t*.0016+d.p*9));if(v>add)add=v}}
-      y=yB+add+Math.sin(x/(60*dpr)+t*.003)*amp*.6;
-    }
-    xs.push(x);ys.push(y);
-  }
-  gx.beginPath();
-  for(let i=0;i<xs.length;i++){
-    const x=xs[i],y=wavy?yT+Math.sin(x/(70*dpr)+t*.003)*amp+Math.sin(x/(23*dpr)-t*.002)*amp*.4:-2;
-    i===0?gx.moveTo(x,y):gx.lineTo(x,y);
-  }
-  for(let i=xs.length-1;i>=0;i--)gx.lineTo(xs[i],Math.min(ys[i],H+30));
-  gx.closePath();
-  const g=gx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#2a150d');g.addColorStop(.5,'#3a1d11');g.addColorStop(1,'#2a150d');
-  gx.fillStyle=g;gx.fill();
-  gx.save();gx.clip();
-  const gl=gx.createLinearGradient(0,0,W,0);
-  gl.addColorStop(0,'rgba(255,200,160,0)');gl.addColorStop(.25,'rgba(255,200,160,.10)');gl.addColorStop(.32,'rgba(255,220,190,.05)');gl.addColorStop(.6,'rgba(255,200,160,0)');gl.addColorStop(.82,'rgba(255,200,160,.09)');gl.addColorStop(1,'rgba(255,200,160,0)');
-  gx.fillStyle=gl;gx.fillRect(0,0,W,H);
-  gx.restore();
-}
-let gooActive=true;
+/* as transições entre seções usam a mesma cortina líquida do hero (shader no módulo); aqui só publicamos o progresso */
+window.__gooQ=-1;
 function drawGoo(t){
-  let any=false;const H=vh;
-  const qs=[];
-  if(introT<1){qs.push(.5+.5*introT);}
+  let q=-1;
   for(const m of marks){
     const r=tops.get(m).top-scrollY;
-    const q=clamp((H*.96-r)/(H*.88));
-    if(q>0&&q<1)qs.push(q);
+    const k=clamp((vh*.96-r)/(vh*.88));
+    if(k>0&&k<1){q=k;break}
   }
-  if(!qs.length){if(gooActive){gx.clearRect(0,0,goo.width,goo.height);gooActive=false}return}
-  gooActive=true;gx.clearRect(0,0,goo.width,goo.height);
-  if(reduce)return;
-  for(const q of qs)gooBand(q,t);
+  window.__gooQ=reduce?-1:q;
 }
 
 /* ================= loop ================= */
@@ -466,8 +426,6 @@ function smooth(c,tg,dt){const d=tg-c;return Math.abs(d)<.0004?tg:c+d*(1-Math.ex
 let last=0;
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;
-  if(introStart===null)introStart=t;
-  if(!reduce&&introT<1)introT=clamp((t-introStart-250)/1900);
   const sy=scrollY,hr=rel(heroEl,sy),vr=rel(vitEl,sy),wr=rel(whereEl,sy);
   if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));updateHero(tp,t);hp=(window.__barInfo&&window.__barInfo.ok)?window.__barInfo.p:tp;drawSparks(t,hp)}
   if(vr.bottom>-50&&vr.top<vh){
@@ -480,7 +438,6 @@ function frame(t){
 }
 function resize(){
   vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,1.25);
-  goo.width=vw*dpr;goo.height=vh*dpr;
   sizeHero();initSparks();sizeRing();sizeKiosk();lastRingKey='';
   measure();
 }
@@ -489,7 +446,6 @@ addEventListener('resize',resize);
 resize();
 if(!reduce)drawGoo(0);
 requestAnimationFrame(frame);
-window.__mk={set:(h)=>{introT=1}};
 
 /* ===== tela de carregamento: M se constrói, brilha e dissolve em círculo revelando a home ===== */
 (function(){
@@ -866,6 +822,34 @@ if(mr){
   function mstart(){if(!mrun){mrun=true;mlast=performance.now();mraf=requestAnimationFrame(mframe)}}
   function mstop(){mrun=false;cancelAnimationFrame(mraf)}
   new IntersectionObserver(es=>{es[0].isIntersecting?mstart():mstop()},{threshold:0}).observe(hero);
+
+  /* ---- mesma cortina nas transições entre seções (canvas #goo, fixo) ---- */
+  const gcv=document.getElementById('goo');
+  let gr=null;try{gr=new THREE.WebGLRenderer({canvas:gcv,alpha:true,antialias:false,powerPreference:'high-performance'})}catch(err){gr=null}
+  if(gr){
+    gr.setPixelRatio(Math.min(window.devicePixelRatio||1,mobile?1.25:1.75));gr.setClearColor(0x000000,0);
+    const grng=rngf(41),gN=narrowScr?7:9,gcx=[],gww=[],gaa=[],gss=[];
+    for(let i=0;i<9;i++){const u=(Math.min(i,gN-1)+.5)/gN,c=clamp(u+(grng()-.5)*(.6/gN),.03,.97),cw=1-Math.abs(c-.5)*2;
+      gcx.push(c);gww.push((.055+.045*grng())*(.85+.4*cw));gaa.push((.06+.12*grng())*(.6+.6*cw));gss.push((1-cw)*.2+grng()*.12)}
+    const gtx=[],gtw=[],gta=[];for(let k=0;k<6;k++){gtx.push(clamp((k+.5)/6+(grng()-.5)*.08,.03,.97));gtw.push(.09+.06*grng());gta.push(.05+.06*grng())}
+    const GU={uProgress:{value:0},uTime:{value:0},uN:{value:gN},uRes:{value:new THREE.Vector2(1,1)},
+      uCx:{value:gcx},uW:{value:gww},uA:{value:gaa},uS:{value:gss},uTx:{value:gtx},uTw:{value:gtw},uTa:{value:gta}};
+    const gsc=new THREE.Scene(),gcam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    gsc.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:GU,
+      vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:MFS,transparent:true,depthTest:false,depthWrite:false})));
+    function gresize(){const w=innerWidth,h=innerHeight;gr.setSize(w,h,false);GU.uRes.value.copy(gr.getDrawingBufferSize(new THREE.Vector2()))}
+    addEventListener('resize',gresize);gresize();
+    let gp=0,gclear=false,glast=performance.now();
+    (function gframe(now){
+      requestAnimationFrame(gframe);
+      const dt=Math.min(.05,(now-glast)/1000);glast=now;
+      const q=window.__gooQ;
+      const tgt=q<0?0:.3+.7*q;                 // mesmas fases do hero: cobre, segura, abre de cima pra baixo
+      gp+=(tgt-gp)*(1-Math.pow(1-.2,dt*60));
+      if(q<0&&gp<.29||gp<.29){if(!gclear){gr.clear();gclear=true}return}
+      gclear=false;GU.uProgress.value=Math.min(gp,.999);GU.uTime.value=reduce?0:now*.001;gr.render(gsc,gcam);
+    })(performance.now());
+  }
 }
 }
 
