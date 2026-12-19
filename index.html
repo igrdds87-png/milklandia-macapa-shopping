@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Milklandia · Macapá Shopping (conceito)</title>
 <meta name="theme-color" content="#1e100c">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/montserrat@5/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/montserrat@5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/montserrat@5/800.css">
@@ -166,6 +168,7 @@ footer p{font-size:11.5px;line-height:1.65;color:rgba(255,246,236,.55);max-width
 footer p+p{margin-top:8px}
 
 @media (prefers-reduced-motion:reduce){.hint::after{animation:none}.nl.on{animation:none}.copy{transition:none}}
+@media (max-height:700px){.vstage{padding-top:calc(88px + env(safe-area-inset-top))!important}}
 </style>
 </head>
 <body class="loading">
@@ -216,7 +219,7 @@ footer p+p{margin-top:8px}
     <button class="vnav prev" id="vprev" aria-label="Produto anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button class="vnav next" id="vnext" aria-label="Próximo produto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="vcap" id="vcap">
-      <div class="vtxt" id="vtxt"><h3></h3><p></p></div>
+      <div class="vtxt" id="vtxt" aria-live="polite"><h3></h3><p></p></div>
       <div class="vctl"><span class="vcount" id="vcount"></span><div class="vpills" id="vpills"></div></div>
       <div class="vhint" id="vhint">Arraste ou clique para explorar</div>
     </div>
@@ -443,7 +446,7 @@ const vcards=items.map((it,i)=>{
 const pills=items.map((it,i)=>{const b=document.createElement('button');b.className='vpill';b.setAttribute('aria-label',it[1]);b.addEventListener('click',()=>goTo(i));vpills.appendChild(b);return b});
 let CW=280,CH=350,STEP=180,cur=0,dragX=0,vVis=false,touched=false;
 function sizeRing(){
-  CH=Math.round(clamp(Math.min(vh*.46,vw*.62*1.25,430),230,430));CW=Math.round(CH*.8);STEP=CW*.64;
+  CH=Math.round(clamp(Math.min(vh*(vh<700?.4:.46),vw*.62*1.25,430),230,430));CW=Math.round(CH*.8);STEP=CW*.64;
   vstage.style.setProperty('--cw',CW+'px');vstage.style.setProperty('--ch',CH+'px');renderDeck();
 }
 /* tabelas por distância |u| = 0,1,2,3 */
@@ -676,19 +679,22 @@ let last=0;
 /* rolagem do mouse/trackpad mais calma: ~55% da distância, com inércia suave */
 let wTgt=0,wCur=0,wOn=false;
 addEventListener('wheel',e=>{
-  if(e.ctrlKey||reduce||e.deltaMode===2||document.documentElement.classList.contains('loading'))return;
+  if(e.ctrlKey||reduce||e.deltaMode===2||apOn||document.documentElement.classList.contains('loading'))return;
   if(Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  if(apOn)return;
   e.preventDefault();
   if(!wOn){wTgt=wCur=scrollY;wOn=true}
-  wTgt=clamp(wTgt+e.deltaY*.55,0,document.documentElement.scrollHeight-innerHeight);
+  const dyw=e.deltaMode===1?e.deltaY*16:e.deltaY;
+  wTgt=clamp(wTgt+dyw*.55,0,document.documentElement.scrollHeight-innerHeight);
 },{passive:false});
 /* AUTO-PLAY do hero: ao começar a desmontar, o resto roda sozinho em ritmo constante até a vitrine */
 const APK=[[0,0],[.18,.07],[.42,.19],[.54,.23],[.82,.72],[1,1]];
 function apSlope(p){for(let i=1;i<APK.length;i++){if(p<=APK[i][0]){return (APK[i][1]-APK[i-1][1])/(APK[i][0]-APK[i-1][0])}}return 1.5}
 let apFin=0,apOn=false,apDone=false,apY=0,apT0=0,apEnd=0,lastSy=0;
+addEventListener('pageshow',e=>{if(e.persisted){apOn=false;apDone=true;wOn=false}});
 const apStop=e=>{if(apOn&&e.cancelable)e.preventDefault()};
 addEventListener('wheel',apStop,{passive:false});addEventListener('touchmove',apStop,{passive:false});
-addEventListener('keydown',e=>{if(apOn&&['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar'].includes(e.key))e.preventDefault()});
+addEventListener('keydown',e=>{if(apOn&&!e.defaultPrevented&&['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar'].includes(e.key))e.preventDefault()});
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;
   {const sy0=scrollY,H0=tops.get(heroEl);
@@ -698,6 +704,9 @@ function frame(t){
     if(!apOn&&!apDone&&pp>=.008&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
       apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+(H0.height-vh)-2;apFin=0;wOn=false}
     if(apOn){
+      if(Math.abs(sy0-lastSy)>40&&t-apT0>700){apOn=false;apDone=true;lastSy=sy0}
+    }
+    if(apOn){
       const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/600),rem=apEnd-apY;
       const sp=46*vh/100*clamp(Math.pow(.5/Math.max(.2,apSlope(p2)),.7),.3,1.4)*ramp*Math.min(1,.2+rem/(vh*.1));
       if(!apFin){apY+=sp*dt/1000;scrollTo(0,Math.min(apY,apEnd))}
@@ -706,7 +715,7 @@ function frame(t){
     }
     lastSy=apOn?apY:sy0;
    }}
-  if(wOn){wCur+=(wTgt-wCur)*(1-Math.exp(-dt/110));if(Math.abs(wTgt-wCur)<.5){wCur=wTgt;wOn=false}scrollTo(0,wCur)}
+  if(wOn&&!apOn){wCur+=(wTgt-wCur)*(1-Math.exp(-dt/110));if(Math.abs(wTgt-wCur)<.5){wCur=wTgt;wOn=false}scrollTo(0,wCur)}
   const sy=scrollY,hr=rel(heroEl,sy),vr=rel(vitEl,sy),wr=rel(whereEl,sy);
   {const g=hr.bottom<-30;if(g!==heroGone){heroGone=g;heroEl.style.visibility=g?'hidden':'visible'}}
   if(hr.bottom>-50&&hr.top<vh){const tp=clamp(-hr.top/(hr.height-vh));updateHero(tp,t);hp=(window.__barInfo&&window.__barInfo.ok)?window.__barInfo.p:tp;drawSparks(t,hp)}
