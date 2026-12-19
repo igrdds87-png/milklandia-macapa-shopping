@@ -682,8 +682,29 @@ addEventListener('wheel',e=>{
   if(!wOn){wTgt=wCur=scrollY;wOn=true}
   wTgt=clamp(wTgt+e.deltaY*.55,0,document.documentElement.scrollHeight-innerHeight);
 },{passive:false});
+/* AUTO-PLAY do hero: ao começar a desmontar, o resto roda sozinho em ritmo constante até a vitrine */
+const APK=[[0,0],[.18,.07],[.42,.19],[.54,.23],[.82,.72],[1,1]];
+function apSlope(p){for(let i=1;i<APK.length;i++){if(p<=APK[i][0]){return (APK[i][1]-APK[i-1][1])/(APK[i][0]-APK[i-1][0])}}return 1.5}
+let apOn=false,apDone=false,apY=0,apT0=0,apEnd=0,lastSy=0;
+const apStop=e=>{if(apOn&&e.cancelable)e.preventDefault()};
+addEventListener('wheel',apStop,{passive:false});addEventListener('touchmove',apStop,{passive:false});
+addEventListener('keydown',e=>{if(apOn&&['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' ','Spacebar'].includes(e.key))e.preventDefault()});
 function frame(t){
   const dt=Math.min(50,t-last||16);last=t;
+  {const sy0=scrollY,H0=tops.get(heroEl);
+   if(H0&&!reduce){
+    const pp=(sy0-H0.top)/(H0.height-vh);
+    if(pp<.12)apDone=false;
+    if(!apOn&&!apDone&&pp>=.16&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
+      apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+.88*(H0.height-vh);wOn=false}
+    if(apOn){
+      const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/800),rem=apEnd-apY;
+      const sp=46*vh/100*clamp(Math.pow(.5/Math.max(.2,apSlope(p2)),.7),.3,1.4)*ramp*Math.min(1,.2+rem/(vh*.1));
+      apY+=sp*dt/1000;scrollTo(0,apY);
+      if(apY>=apEnd-.5||t-apT0>30000){apOn=false;apDone=true}
+    }
+    lastSy=apOn?apY:sy0;
+   }}
   if(wOn){wCur+=(wTgt-wCur)*(1-Math.exp(-dt/110));if(Math.abs(wTgt-wCur)<.5){wCur=wTgt;wOn=false}scrollTo(0,wCur)}
   const sy=scrollY,hr=rel(heroEl,sy),vr=rel(vitEl,sy),wr=rel(whereEl,sy);
   {const g=hr.bottom<-30;if(g!==heroGone){heroGone=g;heroEl.style.visibility=g?'hidden':'visible'}}
