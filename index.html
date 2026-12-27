@@ -33,7 +33,7 @@ nav .pill b{color:var(--orange2)}
 
 
 /* ---------- tela de carregamento ---------- */
-html.loading,html.loading body{overflow:hidden}
+html.loading,html.loading body{overflow:hidden}@media (pointer:coarse){html.filme{overflow:hidden}}
 #loader{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
   background:radial-gradient(60% 45% at 50% 46%,#241006 0%,#120703 55%,#0b0402 100%);
   --cx:50%;--cy:46%;--r:-18vmax;
@@ -224,7 +224,7 @@ footer p+p{margin-top:8px}
       <p>Chocolates importados e de alta qualidade, num quiosque Milklandia dentro do shopping.</p>
     </div>
     <div class="copy" data-k="2">
-      <div class="eyebrow">Continue rolando</div>
+      <div class="eyebrow">Tirando o selo</div>
       <h2>Cada quadradinho,<br><em>uma festa</em></h2>
     </div>
     <div class="copy" data-k="3">
@@ -336,11 +336,11 @@ let hpv=0;
 function updateHero(p,t){
   const info=window.__barInfo;
   const ps=(info&&info.ok)?info.p:p;          // sincroniza com o progresso suavizado da barra 3D
-  /* 0-20 gira · 20-72 derrete e escorre · 72-76 tela coberta · 76-100 a calda desce e puxa a vitrine */
+  /* 0-16 gira · 16-29 o adesivo descola · 30-72 derrete e escorre · 72-76 tela coberta · 76-100 a calda desce e puxa a vitrine */
   window.__heroP=p;
-  const ks=ps<.05?1:ps<.07?0:ps<.17?2:ps<.19?0:ps<.60?3:0;
+  const ks=ps<.03?1:ps<.045?0:ps<.265?2:ps<.29?0:ps<.60?3:0;
   if(ks!==lastKs){lastKs=ks;copyEls.forEach(c=>c.classList.toggle('on',+c.dataset.k===ks));}
-  hintEl.style.opacity=p<.02?1:0;
+  hintEl.style.opacity=ps<.01?1:0;
   const ef=ps<.735?1:0;if(ef!==lastEnd){lastEnd=ef;bgEl.style.opacity=ef;sparkEl.style.opacity=ef}
 }
 /* faíscas de cacau */
@@ -612,12 +612,10 @@ addEventListener('wheel',e=>{
   const dyw=e.deltaMode===1?e.deltaY*16:e.deltaY;
   wTgt=clamp(wTgt+dyw*.85,0,document.documentElement.scrollHeight-innerHeight);
 },{passive:false});
-/* AUTO-PLAY do hero: ao começar a desmontar, o resto roda sozinho em ritmo constante até a vitrine */
-const APK=[[0,0],[.18,.07],[.42,.19],[.54,.23],[.82,.72],[1,1]];
-function apSlope(p){for(let i=1;i<APK.length;i++){if(p<=APK[i][0]){return (APK[i][1]-APK[i-1][1])/(APK[i][0]-APK[i-1][0])}}return 1.5}
 const AUTO=false; /* rolagem livre: quem manda é o dedo */
-let apFin=0,apOn=false,apDone=false,apY=0,apT0=0,apEnd=0,lastSy=0;
-addEventListener('pageshow',e=>{if(e.persisted){apOn=false;apDone=true;wOn=false}});
+let apOn=false,lastSy=0; /* apOn: filme da abertura rodando */
+Object.defineProperties(window,{apOn:{get:()=>apOn,set:v=>{apOn=v}},wOn:{get:()=>wOn,set:v=>{wOn=v}}}); /* ponte com o filme */
+addEventListener('pageshow',e=>{if(e.persisted){apOn=false;wOn=false}});
 let acMk=null,acOn=false,acFin=0,acY=0,acT0=0,acEnd=0;const acDone=[];
 const apStop=e=>{if((apOn||acOn)&&e.cancelable)e.preventDefault()};
 addEventListener('wheel',apStop,{passive:false});addEventListener('touchmove',apStop,{passive:false});
@@ -754,21 +752,7 @@ function frame(t){
   const prevSy0=lastSy;
   {const sy0=scrollY,H0=tops.get(heroEl);
    if(H0&&!reduce){
-    const pp=(sy0-H0.top)/(H0.height-vh);
-    if(pp<.004)apDone=false;
-    if(AUTO&&!apOn&&!apDone&&pp>=.008&&pp<.86&&sy0>lastSy+.5&&!document.documentElement.classList.contains('loading')){
-      apOn=true;apDone=false;apY=sy0;apT0=t;apEnd=H0.top+(H0.height-vh)-2;apFin=0;wOn=false}
-    if(apOn){
-      if(Math.abs(sy0-lastSy)>40&&t-apT0>700){apOn=false;apDone=true;lastSy=sy0}
-    }
-    if(apOn){
-      const p2=clamp((apY-H0.top)/(H0.height-vh)),ramp=Math.min(1,(t-apT0)/600),rem=apEnd-apY;
-      const sp=46*vh/100*clamp(Math.pow(.5/Math.max(.2,apSlope(p2)),.7),.3,1.4)*ramp*Math.min(1,.2+rem/(vh*.1));
-      if(!apFin){apY+=sp*dt/1000;scrollTo(0,Math.min(apY,apEnd))}
-      if(!apFin&&apY>=apEnd-.5)apFin=t;                 /* chegou ao fim: espera a cortina terminar de abrir */
-      if((apFin&&t-apFin>1300)||t-apT0>40000){apOn=false;apDone=true}
-    }
-    lastSy=apOn?apY:sy0;
+    lastSy=sy0;
    }}
   /* AUTO-PLAY das cortinas entre seções: no primeiro empurrão, derrete e entrega a próxima seção sozinho */
   if(!reduce&&!apOn){
@@ -857,29 +841,30 @@ const cv=document.getElementById('melt'),hero=document.getElementById('hero'),st
 const ready=()=>dispatchEvent(new Event('heroready'));
 const gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,powerPreference:'high-performance'});
 if(!gl){ready();return}
-const NS=36,NF=48,EX=1.34;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NS=36,NP=10,NQ=37,NF=48,EX=1.34;
 const SET={p:{a:540/1170,H0:11.4,H1:6.6,C0:1.425,C1:2.55},l:{a:1120/630,H0:9.26,H1:1.74,C0:1.158,C1:2.75}};
 const ln=(a,b,v)=>Math.min(1,Math.max(0,(v-a)/(b-a))),ss=(a,b,v)=>{const t=ln(a,b,v);return t*t*(3-2*t)};
 const mk=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
 const pr=gl.createProgram();
 gl.attachShader(pr,mk(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
 /* A e B: retângulos no mundo (x,y,larg,alt); f: mapa de movimento de A para B; M: posição entre os dois */
-gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform vec4 V,A,B,C;uniform vec2 G;uniform float M,K;uniform sampler2D a,b,f;
+gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform vec4 V,A,B,C,Z;uniform vec2 G;uniform float M,K;uniform sampler2D a,b,f;
 vec4 g(sampler2D t,vec4 r,vec2 w){vec2 u=(w-r.xy)/r.zw;vec2 e=step(0.,u)*step(u,vec2(1.));return texture2D(t,u)*e.x*e.y;}
 void main(){vec2 w=V.xy+v*V.zw,d=vec2(0.);
-if(K>0.){vec2 u=clamp((w-A.xy)/A.zw,.5/G,1.-.5/G);d=(texture2D(f,C.xy+u*C.zw).rg*255.-128.)/127.*K*A.zw;}
+if(K>0.){vec2 u=clamp((w-Z.xy)/Z.zw,.5/G,1.-.5/G);d=(texture2D(f,C.xy+u*C.zw).rg*255.-128.)/127.*K*Z.zw;}
 vec4 ca=g(a,A,w-M*d);vec2 wb=w+(1.-M)*d;vec2 ub=(wb-B.xy)/B.zw;
 float ob=step(0.,ub.x)*step(ub.x,1.)*step(0.,ub.y)*step(ub.y,1.);
-gl_FragColor=mix(ca,g(b,B,wb),M*ob);}`));
+gl_FragColor=mix(ca,g(b,B,wb),Z.z==A.z?M*ob:M);}`));
 gl.linkProgram(pr);gl.useProgram(pr);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
 const lp=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
-const U={};for(const n of ['V','A','B','C','G','K','M','a','b','f'])U[n]=gl.getUniformLocation(pr,n);gl.uniform1i(U.a,0);gl.uniform1i(U.b,1);gl.uniform1i(U.f,3);
-const FX={"p":{"cw":68,"ch":146,"cols":8,"rows":6,"s":[0.01412,0.07049,0.0277,0.06534,0.04107,0.02341,0.0253,0.04148,0.02492,0.03825,0.03557,0.04888,0.0613,0.04439,0.03179,0.04892,0.03268,0.0577,0.04833,0.04271,0.0393,0.04294,0.03856,0.0485,0.04786,0.06649,0.05814,0.06238,0.06998,0.08326,0.083,0.11105,0.06404,0.09029,0.08449,0.0623,0.08746,0.09242,0.07581,0.08914,0.10572,0.0702,0.0666,0.08625,0.09205,0.08642,0.11246]},"l":{"cw":112,"ch":63,"cols":6,"rows":8,"s":[0.00705,0.01684,0.00785,0.00898,0.00902,0.00816,0.0141,0.01869,0.02157,0.02633,0.02815,0.03025,0.02965,0.0298,0.03409,0.03843,0.03924,0.04524,0.04175,0.04847,0.0468,0.05897,0.054,0.06366,0.0672,0.09446,0.09879,0.11167,0.12449,0.13598,0.34531,0.00401,0.12789,0.18269,0.145,0.17011,0.19221,0.22345,0.20733,0.27421,0.24196,0.41911,0.21205,0.19357,0.273,0.47796,0.5197]},"v":{"cw":80,"ch":96,"cols":6,"rows":6,"s":[0.00227,0.01313,0.02021,0.01676,0.02289,0.017,0.02461,0.01749,0.02221,0.01964,0.02278,0.03783,0.0213,0.02795,0.02413,0.0225,0.02405,0.03521,0.03468,0.02529,0.02913,0.04986,0.05823,0.05014,0.0588,0.02953,0.04613,0.02869,0.05005,0.02458,0.0521,0.01526,0.00582,0.00442,0.00092]}};
+const U={};for(const n of ['V','A','B','C','Z','G','K','M','a','b','f'])U[n]=gl.getUniformLocation(pr,n);gl.uniform1i(U.a,0);gl.uniform1i(U.b,1);gl.uniform1i(U.f,3);
+const FX={"p":{"cw":68,"ch":146,"cols":8,"rows":6,"s":[0.01432,0.06816,0.02801,0.05606,0.04984,0.0363,0.03561,0.05196,0.04963,0.03919,0.03566,0.04892,0.06266,0.04435,0.02773,0.04878,0.03417,0.05711,0.03673,0.03804,0.03716,0.0421,0.03927,0.04771,0.04786,0.06649,0.05814,0.06238,0.06998,0.08326,0.083,0.11105,0.06404,0.09029,0.08449,0.0623,0.08746,0.09242,0.07581,0.08914,0.10572,0.0702,0.0666,0.08625,0.09205,0.08642,0.11246]},"l":{"cw":112,"ch":63,"cols":6,"rows":8,"s":[0.00715,0.02191,0.0071,0.01505,0.0091,0.00821,0.01467,0.01868,0.0216,0.02639,0.02811,0.03013,0.02965,0.02872,0.03471,0.03228,0.04084,0.05341,0.04183,0.04845,0.04721,0.05869,0.05397,0.06351,0.0672,0.09446,0.09879,0.11167,0.12449,0.13598,0.34531,0.00401,0.12789,0.18269,0.145,0.17011,0.19221,0.22345,0.20733,0.27421,0.24196,0.41911,0.21205,0.19357,0.273,0.47796,0.5197]},"v":{"cw":80,"ch":96,"cols":6,"rows":6,"s":[0.00244,0.01317,0.01991,0.01666,0.02316,0.0173,0.02438,0.0183,0.02279,0.02792,0.02232,0.03722,0.02354,0.016,0.0237,0.02227,0.0256,0.03658,0.03437,0.02443,0.02917,0.04745,0.05578,0.05,0.05929,0.03145,0.04598,0.02017,0.04667,0.0301,0.0521,0.04305,0.00484,0.00425,0.00076]},"pa":{"cw":72,"ch":93,"cols":6,"rows":6,"s":[1e-05,2e-05,0.0002,0.00092,0.00235,0.00528,0.00876,0.01098,0.01085,0.00924,0.01079,0.01245,0.01453,0.0164,0.01751,0.01811,0.01835,0.01817,0.01767,0.01772,0.02205,0.02618,0.02986,0.03308,0.03585,0.03815,0.04007,0.0418,0.046,0.05094,0.05521,0.05932,0.0632,0.067,0.07064,0.07332]},"la":{"cw":72,"ch":53,"cols":6,"rows":6,"s":[1e-05,2e-05,0.00022,0.001,0.00265,0.00582,0.00959,0.01199,0.01102,0.00982,0.01227,0.01393,0.01556,0.01716,0.01863,0.01951,0.01989,0.01987,0.01939,0.01999,0.02495,0.02964,0.03376,0.03739,0.04051,0.04319,0.04539,0.04731,0.05198,0.05763,0.06238,0.06711,0.07157,0.07585,0.07889,0.07665]}};
 let fluxo={},fila=Promise.resolve();
-let S=null,key='',spin=[],melt=[],cort=null,dirty=true,q=0,raf=0,last=0;
+let S=null,key='',spin=[],pel=[],pap=[],melt=[],cort=null,dirty=true,q=0,raf=0,last=0;
 async function tex(src,data){
-  const r=await fetch(src+'?v=3');if(!r.ok)throw 0;
+  const r=await fetch(src+'?v=6');if(!r.ok)throw 0;
   const bm=await createImageBitmap(await r.blob(),data?{colorSpaceConversion:'none',premultiplyAlpha:'none'}:undefined);
   const vez=fila=fila.then(()=>new Promise(r=>requestAnimationFrame(r)));await vez;   /* fila: um envio à GPU por vez */
   const t=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,t);
@@ -888,11 +873,14 @@ async function tex(src,data){
   for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
   bm.close&&bm.close();dirty=true;return t}
 async function load(k){
-  key=k;S=SET[k];for(const t of [...melt,cort])t&&gl.deleteTexture(t);melt=new Array(NF).fill(null);cort=null;
+  key=k;S=SET[k];for(const t of [...pel,...pap,...melt,cort])t&&gl.deleteTexture(t);melt=new Array(NF).fill(null);pel=new Array(NP).fill(null);pap=new Array(NQ).fill(null);cort=null;
   const light=(navigator.deviceMemory||8)<=3,jobs=[],pad=i=>String(i).padStart(2,'0');
   if(!spin.length){spin=new Array(NS).fill(null);for(let i=0;i<NS;i++)if(!light||i%2||!i)jobs.push([0,()=>tex('seq/'+pad(i)+'.webp').then(t=>spin[i]=t)])}
   jobs.push([0,()=>tex('seq/'+k+'/cortina.webp').then(t=>cort=t)]);
   if(!fluxo.v)jobs.push([0,()=>tex('seq/fluxo.webp',1).then(t=>fluxo.v=t)]);if(!fluxo[k])jobs.push([0,()=>tex('seq/'+k+'/fluxo.webp',1).then(t=>fluxo[k]=t)]);
+  if(!fluxo[k+'a'])jobs.push([0,()=>tex('seq/'+k+'/a-fluxo.webp',1).then(t=>fluxo[k+'a']=t)]);
+  for(let i=0;i<NP;i++)jobs.push([0,()=>tex('seq/'+k+'/b'+pad(i)+'.webp').then(t=>{if(key===k)pel[i]=t;else gl.deleteTexture(t)})]);
+  for(let i=0;i<NQ;i++)if(!light||i%2===0)jobs.push([0,()=>tex('seq/'+k+'/s'+pad(i)+'.webp').then(t=>{if(key===k)pap[i]=t;else gl.deleteTexture(t)})]);
   for(let i=0;i<NF;i++){const w=i===47||i%4===0?0:i%2===0?1:2;if(!light||w<2)jobs.push([w,()=>tex('seq/'+k+'/'+pad(i)+'.webp').then(t=>{if(key===k)melt[i]=t;else gl.deleteTexture(t)})])}
   jobs.sort((a,b)=>a[0]-b[0]);let n=0,first=jobs.length;
   const run=async()=>{while(jobs.length){const j=jobs.shift();try{await j[1]()}catch(e){}if(++n===first)ready()}};
@@ -903,24 +891,66 @@ new ResizeObserver(size).observe(stick);size();
 const cam=f=>{const u=f/(NF-1),k=ss(.3,1,u);return[Math.exp(Math.log(S.H0)*(1-k)+Math.log(S.H1)*k),S.C0+(S.C1-S.C0)*ss(.12,.95,u)]};
 const rect=(H,c)=>[-H*S.a/2,c-H/2,H*S.a,H];
 const near=(L,i,d)=>{while(i>=0&&i<L.length&&!L[i])i+=d;return i>=0&&i<L.length?i:-1};
-function draw(tA,rA,tB,rB,m,view,fk,fi){
+function draw(tA,rA,tB,rB,m,view,fk,fi,rZ){
+  gl.uniform4fv(U.Z,rZ||rA);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tA);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,tB||tA);
   const x=fk&&tB&&fluxo[fk]?FX[fk]:null;
   if(x){gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,fluxo[fk]);gl.uniform4f(U.C,(fi%x.cols)/x.cols,Math.floor(fi/x.cols)/x.rows,1/x.cols,1/x.rows);gl.uniform2f(U.G,x.cw,x.ch)}
   gl.uniform1f(U.K,x?x.s[fi]:0);
   gl.uniform4fv(U.A,rA);gl.uniform4fv(U.B,rB||rA);gl.uniform1f(U.M,tB?m:0);gl.uniform4fv(U.V,view);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
 window.__barInfo={ok:true,p:0};
+const PH={p:700,l:410},RC={"p":[[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2729],[0.3241,0.49,0.3519,0.2714],[0.3241,0.49,0.3519,0.2714],[0.3241,0.49,0.3519,0.2686],[0.3241,0.49,0.3519,0.2657],[0.3259,0.49,0.35,0.2629],[0.3278,0.49,0.3481,0.26],[0.3315,0.49,0.3444,0.2557],[0.3352,0.49,0.3407,0.2486],[0.3407,0.49,0.3352,0.2414],[0.3481,0.49,0.3278,0.2343],[0.3556,0.49,0.3204,0.2257],[0.3611,0.49,0.3148,0.2171],[0.3722,0.49,0.3037,0.2086],[0.3815,0.4886,0.2944,0.2],[0.3907,0.4714,0.3,0.2071],[0.4019,0.4486,0.3093,0.2143],[0.4148,0.4229,0.3148,0.22],[0.4296,0.3943,0.3222,0.2243],[0.4444,0.3614,0.3278,0.23],[0.4593,0.3286,0.3333,0.2314],[0.4759,0.2914,0.337,0.2343],[0.4907,0.2543,0.3426,0.2357],[0.5074,0.2143,0.3463,0.2357],[0.5241,0.1729,0.35,0.2343],[0.5426,0.1257,0.3537,0.2357],[0.5648,0.0757,0.3574,0.2343],[0.587,0.0214,0.3611,0.2357],[0.6111,0.0,0.3667,0.1986],[0.637,0.0,0.363,0.1386],[0.7037,0.0,0.2963,0.0743],[0.9296,0.0,0.0574,0.0086]],"l":[[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3122],[0.3839,0.4195,0.2321,0.3098],[0.3857,0.4195,0.2304,0.3073],[0.3857,0.4195,0.2304,0.3049],[0.3875,0.4195,0.2286,0.3],[0.3893,0.4195,0.2268,0.2951],[0.3929,0.4195,0.2232,0.2878],[0.3964,0.4195,0.2196,0.2805],[0.4,0.4195,0.2161,0.2707],[0.4054,0.4195,0.2107,0.261],[0.4107,0.4195,0.2054,0.2512],[0.4161,0.4195,0.2,0.2415],[0.4196,0.4195,0.1964,0.2317],[0.4286,0.3976,0.1964,0.2415],[0.4357,0.3732,0.2,0.2488],[0.4429,0.3439,0.2071,0.2561],[0.4518,0.3122,0.2107,0.261],[0.4625,0.2756,0.2143,0.2659],[0.4714,0.2366,0.2179,0.2683],[0.4821,0.1951,0.2214,0.2707],[0.4911,0.1537,0.225,0.2707],[0.5018,0.1098,0.2268,0.2707],[0.5125,0.061,0.2286,0.2732],[0.525,0.0073,0.2304,0.2732],[0.5375,0.0,0.2339,0.2244],[0.5536,0.0,0.2357,0.1634],[0.6018,0.0,0.2036,0.0976],[0.7107,0.0,0.0875,0.0293],[0.0,0.0,0.0125,0.0171],[0.0,0.0,0.0125,0.0171]]};
+/* ---------- filme automático: um empurrãozinho e a abertura vai sozinha até a vitrine ----------
+   A página não é rolada quadro a quadro (era isso que prendia): só o filme anda. A rolagem salta para o lugar certo
+   enquanto o chocolate cobre a tela. Deslizar de novo acelera; deslizar ao contrário volta. */
+const KF=[[0,0],[1.25,.155],[1.45,.16],[3.35,.29],[3.7,.30],[8.3,.735],[8.6,.765],[10.1,1]],TF=10.1,TC=8.45;
+const qDe=t=>{for(let i=1;i<KF.length;i++)if(t<=KF[i][0]){const a=KF[i-1],b=KF[i];return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0])}return 1};
+const html=document.documentElement,toque=matchMedia('(pointer:coarse)').matches;
+let dir=0,tt=0,vel=0,turbo=1,lugar='',solto=0,yT=null;
+const fim=()=>hero.offsetTop+hero.offsetHeight-innerHeight;
+function parte(d){dir=d;turbo=1;vel=.25;apOn=true;wOn=false;html.classList.add('filme')}
+function chega(l,now){dir=0;lugar=l;scrollTo(0,l==='topo'?0:fim());html.classList.remove('filme');solto=now+350}
+function auto(now){
+  const y=scrollY,F=fim();
+  if(!lugar){lugar=y>=F-2?'fim':'topo';tt=lugar==='fim'?TF:0}
+  if(html.classList.contains('loading'))return qDe(tt);
+  if(!dir){
+    if(apOn&&now>solto)apOn=false;
+    if(y>=F-2){lugar='fim';tt=TF}else if(y<=2){lugar='topo';tt=0}
+    else if(now>solto){if(lugar==='topo'&&y>8)parte(1);else if(lugar==='fim'&&y<F-48)parte(-1)}
+    return qDe(tt)}
+  const dt=Math.min(50,now-antes)/1000,alvo=(dir>0?1:1.9)*turbo,t0=tt;
+  vel+=(alvo-vel)*(1-Math.exp(-dt/.22));tt+=dir*vel*dt;
+  if(dir>0&&t0<TC&&tt>=TC)scrollTo(0,F);                    /* coberto pelo chocolate: troca o cenário */
+  if(dir<0&&t0>TC&&tt<=TC)scrollTo(0,F*.4);
+  if(tt>=TF){tt=TF;chega('fim',now)}else if(tt<=0){tt=0;chega('topo',now)}
+  return qDe(tt)}
+let antes=0;
+function empurra(d){if(!dir||Math.abs(d)<1)return;const s=d>0?1:-1;if(s===dir)turbo=2.2;else{dir=s;turbo=1;vel=.2}}
+let acW=0,tW=0;
+addEventListener('wheel',e=>{if(!dir||e.ctrlKey)return;const n=performance.now();if(n-tW>180)acW=0;tW=n;acW+=e.deltaY;if(acW*dir<-60||(acW*dir>900)){empurra(acW);acW=0}},{passive:true});
+addEventListener('touchstart',e=>{yT=dir?e.touches[0].clientY:null},{passive:true});
+addEventListener('touchmove',e=>{if(yT===null)return;const d=yT-e.touches[0].clientY;if(Math.abs(d)>34){empurra(d);yT=null}},{passive:true});
+addEventListener('keydown',e=>{if(dir)empurra(['ArrowDown','PageDown',' ','End'].includes(e.key)?1:['ArrowUp','PageUp','Home'].includes(e.key)?-1:0)});
+addEventListener('pageshow',e=>{if(e.persisted){dir=0;lugar='';html.classList.remove('filme');apOn=false}});
 function loop(now){
   raf=requestAnimationFrame(loop);
-  const dt=Math.min(50,now-last);last=now;
-  const tg=window.__heroP||0,old=q;q+=(tg-q)*(1-Math.exp(-dt/110));if(Math.abs(tg-q)<.0003)q=tg;
+  const dt=Math.min(50,now-last);antes=last;last=now;
+  const tg=reduce?(window.__heroP||0):auto(now),old=q;q+=(tg-q)*(1-Math.exp(-dt/110));if(Math.abs(tg-q)<.0003)q=tg;
   window.__barInfo.p=q;if(q===old&&!dirty)return;
-  const F=ln(.2,.72,q)*(NF-1),[H,c]=cam(F),As=cv.width/cv.height,vh=As>S.a?H*S.a/As:H,vw=vh*As,view=[-vw/2,c-H/2,vw,vh];
+  const F=ln(.3,.72,q)*(NF-1),[H,c]=cam(F),As=cv.width/cv.height,vh=As>S.a?H*S.a/As:H,vw=vh*As,view=[-vw/2,c-H/2,vw,vh];
   const SP=[-2.4,-2.88,4.8,5.76];
-  if(q<.19||!melt[0]){                                      /* gira */
-    const x=ln(0,.19,q)*(NS-1),i=near(spin,Math.floor(x),-1);if(i<0)return;const j=near(spin,i+1,1),um=j===i+1;
+  const PR=key==='p'?[-2.63077,-4.275,5.26154,11.4*PH.p/1170]:[-4.11556,-3.472,8.23111,9.26*PH.l/630];
+  if(q<.155||!pel[0]||!melt[0]){                            /* gira */
+    const x=ln(0,.155,q)*(NS-1),i=near(spin,Math.floor(x),-1);if(i<0)return;const j=near(spin,i+1,1),um=j===i+1;
     dirty=false;draw(spin[i],SP,j<0?null:spin[j],SP,um?x-i:0,view,um?'v':'',i)
-  }else if(q<.2&&spin[NS-1]){dirty=false;draw(spin[NS-1],SP,melt[0],rect(...cam(0)),ln(.19,.2,q),view)
+  }else if(q<.29){                                          /* o adesivo descola sozinho: tablete com a sombra + papel por cima */
+    const z=ln(.16,.29,q),x=z*(NP-1),i=near(pel,Math.floor(x),-1),j=near(pel,i+1,1);
+    dirty=false;draw(pel[i],PR,j<0?null:pel[j],PR,j<0?0:Math.min(1,(x-i)/(j-i)),view);
+    const y=z*(NQ-1),a=near(pap,Math.floor(y),-1);if(a>=0){const b=near(pap,a+1,1),um=b===a+1;
+      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);const rc=n=>{const c=RC[key][n];return[PR[0]+c[0]*PR[2],PR[1]+c[1]*PR[3],c[2]*PR[2],c[3]*PR[3]]};
+      draw(pap[a],rc(a),b<0?null:pap[b],b<0?null:rc(b),um?(a<21?ss(.36,.64,y-a):y-a):0,view,um?key+'a':'',a,PR);gl.disable(gl.BLEND)}
+  }else if(q<.3){dirty=false;draw(near(pel,NP-1,-1)>=0?pel[near(pel,NP-1,-1)]:melt[0],PR,melt[0],rect(...cam(0)),ln(.29,.3,q),view)
   }else if(q<.735||!cort){                                  /* derrete */
     const i=near(melt,Math.floor(F),-1),j=near(melt,i+1,1);dirty=false;
     const um=j===i+1;draw(melt[i],rect(...cam(i)),j<0?null:melt[j],j<0?null:rect(...cam(j)),um?F-i:j>0&&F-i>=(j-i)/2?1:0,view,um?key:'',i)
